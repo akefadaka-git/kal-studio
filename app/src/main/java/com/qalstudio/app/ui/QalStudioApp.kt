@@ -3,11 +3,11 @@ package com.qalstudio.app.ui
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -68,7 +68,7 @@ fun QalStudioApp() {
                             }
                             IconButton(onClick = { dark = !dark }) {
                                 Icon(
-                                    imageVector = if (dark) Icons.Default.WbSunny else Icons.Default.Settings,
+                                    imageVector = if (dark) Icons.Default.WbSunny else Icons.Default.DarkMode,
                                     contentDescription = if (english) "Toggle theme" else "ገጽታ ቀይር"
                                 )
                             }
