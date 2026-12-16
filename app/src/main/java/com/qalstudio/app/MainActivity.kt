@@ -26,16 +26,16 @@ class MainActivity : ComponentActivity() {
     private fun installBundledAmh1962IfAvailable() {
         lifecycleScope.launch(Dispatchers.IO) {
             val preferences = getSharedPreferences("qal_bible_bootstrap", MODE_PRIVATE)
-            if (preferences.getBoolean("amh_1962_installed", false)) return@launch
+            if (preferences.getBoolean("amh_1962_nt_installed", false)) return@launch
             try {
-                assets.open("bibles/amh_1962.json").use { packageStream ->
+                assets.open("bibles/amh_1962_nt.json").use { packageStream ->
                     BiblePackageImporter.install(packageStream, QalDatabase.get(this@MainActivity).bibleDao())
                 }
-                preferences.edit().putBoolean("amh_1962_installed", true).apply()
+                preferences.edit().putBoolean("amh_1962_nt_installed", true).apply()
             } catch (_: FileNotFoundException) {
                 // Local development builds may omit the generated corpus asset.
             } catch (error: Exception) {
-                android.util.Log.e("QAL_BIBLE", "AMH_1962 first-install failed; it can be retried.", error)
+                android.util.Log.e("QAL_BIBLE", "AMH_1962_NT first-install failed; it can be retried.", error)
             }
         }
     }
