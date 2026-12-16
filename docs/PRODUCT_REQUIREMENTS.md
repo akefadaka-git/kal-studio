@@ -3,11 +3,12 @@
 ## Product definition
 QAL Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android application for Bible reading, Bible study, sermon preparation, sermon/audio recording and personal ministry organization.
 
-## Audience and commercial model
+## Audience and business model
 - Audience: general Bible readers, pastors, preachers, evangelists, Bible teachers and theological students.
-- Model: freemium.
-- Core Scripture reading and personal authoring must not require a paid subscription.
-- Premium features may include advanced study, AI assistance, transcription, expanded organization and optional synchronization.
+- Model: completely free and non-commercial, with voluntary donations accepted.
+- No subscriptions, premium tiers, advertisements, paid features or paid Bible access.
+- Donations are optional, are not a condition of use, and must not unlock content, features or privileges.
+- All features are available to every user without payment.
 
 ## Initial workspaces
 1. Home dashboard.
@@ -19,12 +20,13 @@ QAL Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 ## P0 requirements
 - Amharic-first interface with English alternative.
 - Dark and light themes.
-- Bible navigation/search architecture with translation provenance.
+- Bible navigation/search architecture with translation provenance and copyright attribution.
 - Local sermon drafting and reliable autosave.
 - Local audio recording and playback.
 - Offline access to locally available content.
 - Data export and deletion.
 - Privacy-preserving permissions and storage.
+- No advertising, billing SDK, subscription gate or premium entitlement.
 
 ## P1 requirements
 - Parallel translations and cross-references.
@@ -38,7 +40,7 @@ QAL Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 - Reading and ministry calendars.
 - Optional account and cross-device synchronization.
 - Church/team collaboration.
-- Premium billing and entitlement management.
+- Optional voluntary donation information, with no feature or content gating.
 
 ## Localization
 - Amharic is the default product language.
@@ -47,8 +49,21 @@ QAL Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 - Use Unicode Ethiopic text, robust line-height and wrapping, and mixed-script tests.
 - Amharic is left-to-right; do not incorrectly apply RTL layout to Amharic.
 
+## AMH_1962 translation scope
+- Canonical internal ID: `AMH_1962`.
+- Display title: `መጽሐፍ ቅዱስ — አዲስ ኪዳን (1962 ዓ.ም.)`.
+- Language: Amharic (`am`).
+- Printed edition: United Bible Societies, 1962 G.C.
+- Digital revision: 2003.
+- Source: https://ebible.org/amh/copyright.htm
+- Source corpus available at that location is the New Testament, not the complete Ethiopian canon.
+- Non-commercial use is permitted when the complete source copyright statement is included.
+- Preserve the full notice in app attribution and package metadata.
+- Do not use the text commercially without written permission from the Bible Society of Ethiopia.
+- Voluntary donations do not grant users special access or benefits and must remain separate from Scripture access.
+
 ## Content integrity
-Every Bible edition and reference resource requires documented source, publisher, license, edition and distribution rights. AI output must distinguish quotations, interpretation and generated suggestions.
+Every Bible edition and reference resource must retain documented source, publisher, license, edition and attribution. AI output must distinguish quotations, interpretation and generated suggestions.
 
 ## Current implementation caveats
-The first foundation build has a functional UI shell and navigation. Bible content is not bundled, sermon preview is not yet persisted, and real audio recording is not yet enabled. These are explicit implementation gates, not completed features.
+The foundation contains the Bible translation schema, JSON package importer and offline verse-search engine. The AMH_1962 source metadata and attribution are documented; the source corpus has not yet been bundled into the app. Sermon persistence and audio implementation require automated and physical-device verification before release.
