@@ -1,5 +1,7 @@
 package com.qalstudio.app.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -10,6 +12,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -20,24 +23,52 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.qalstudio.app.data.local.BiblePackageImporter
 import com.qalstudio.app.data.local.BibleVerseEntity
 import com.qalstudio.app.data.local.QalDatabase
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
 fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val dao = remember { QalDatabase.get(context).bibleDao() }
+    val database = remember { QalDatabase.get(context) }
+    val dao = database.bibleDao()
     val translations by dao.observeLicensedTranslations().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
     var selectedTranslationId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
-    var searchError by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                status = if (english) "Installing translation…" else "ትርጉሙ በመጫን ላይ ነው…"
+                val outcome = runCatching {
+                    withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            BiblePackageImporter.install(stream, dao)
+                        } ?: error("Unable to open selected Bible package.")
+                    }
+                }
+                status = outcome.fold(
+                    onSuccess = { count ->
+                        if (english) "Installed $count verses." else "$count ጥቅሶች ተጭነዋል።"
+                    },
+                    onFailure = { error ->
+                        if (english) "Import failed: ${error.message}" else "መጫን አልተሳካም፦ ${error.message}"
+                    }
+                )
+            }
+        }
+    }
 
     LaunchedEffect(translations) {
         if (selectedTranslationId == null) selectedTranslationId = translations.firstOrNull()?.id
@@ -48,26 +79,42 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
         val term = query.trim()
         if (translationId != null && term.isNotEmpty()) {
             kotlinx.coroutines.delay(250)
-            val safePhrase = "\"" + term.replace("\"", "").replace("*", "").trim() + "\""
+            val match = "\"" + term.replace("\"", "").replace("*", "") + "\""
             val outcome = runCatching {
-                withContext(Dispatchers.IO) { dao.searchVerses(safePhrase, translationId) }
+                withContext(Dispatchers.IO) { dao.searchVerses(match, translationId) }
             }
             results = outcome.getOrDefault(emptyList())
-            searchError = outcome.isFailure
-        } else {
-            results = emptyList()
-            searchError = false
-        }
+            if (outcome.isFailure) status = if (english) "Search syntax error." else "የፍለጋ ቅርጽ ስህተት።"
+        } else results = emptyList()
     }
 
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         androidx.compose.material3.Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
         Text(if (english) "Bible library" else "የመጽሐፍ ቅዱስ ቤተ መጻሕፍት", style = MaterialTheme.typography.headlineSmall)
-        if (translations.isNotEmpty()) {
-            Text(
-                translations.joinToString(" · ") { it.displayName },
-                color = MaterialTheme.colorScheme.secondary
-            )
+        Button(onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) }) {
+            Text(if (english) "Import licensed Bible package" else "ፈቃድ ያለው መጽሐፍ ቅዱስ ጫን")
+        }
+        if (translations.isEmpty()) {
+            Card {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(if (english) "No licensed editions installed." else "ፈቃድ ያላቸው ትርጉሞች አልተጫኑም።", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        if (english) "Import a QAL Bible JSON package only when its publisher has granted distribution rights. The app does not bundle copyrighted Scripture." else "የስርጭት ፈቃድ ያለውን የQAL መጽሐፍ ቅዱስ JSON ጥቅል ብቻ ጫን። መተግበሪያው የቅጂ መብት ያለውን ጽሑፍ አያካትትም።",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            Text(if (english) "SELECT EDITION" else "ትርጉም ምረጥ", style = MaterialTheme.typography.labelLarge)
+            translations.forEach { edition ->
+                Card(Modifier.fillMaxWidth().clickable { selectedTranslationId = edition.id }) {
+                    Text(
+                        "${if (selectedTranslationId == edition.id) "✓ " else ""}${edition.displayName} · ${edition.languageCode}",
+                        Modifier.padding(12.dp),
+                        color = if (selectedTranslationId == edition.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
@@ -75,7 +122,6 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                 label = { Text(if (english) "Search Scripture" else "መጽሐፍ ቅዱስ ፈልግ") },
                 singleLine = true
             )
-            if (searchError) Text(if (english) "Search could not be completed." else "ፍለጋው አልተሳካም።", color = MaterialTheme.colorScheme.error)
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(results, key = { it.id }) { verse ->
                     Card(Modifier.fillMaxWidth()) {
@@ -86,19 +132,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                     }
                 }
             }
-        } else {
-            Card {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        if (english) "No licensed Bible editions installed yet." else "እስካሁን ፈቃድ ያለው የመጽሐፍ ቅዱስ ትርጉም አልተጫነም።",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                    Text(
-                        if (english) "The offline reader and Ethiopic-aware full-text index are ready for editions whose distribution rights are verified. Scripture text is not bundled without permission." else "የኦፍላይን አንባቢና የጽሑፍ ፍለጋ ለስርጭት ፈቃዳቸው ለተረጋገጠ ትርጉሞች ተዘጋጅተዋል። ያለ ፈቃድ የመጽሐፍ ቅዱስ ጽሑፍ አልተካተተም።",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
         }
+        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.secondary)
     }
 }

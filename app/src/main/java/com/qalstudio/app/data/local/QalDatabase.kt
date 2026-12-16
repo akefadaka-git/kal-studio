@@ -14,6 +14,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "sermon_drafts", indices = [Index("updatedAt")])
@@ -105,6 +106,19 @@ interface BibleDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVerses(verses: List<BibleVerseEntity>)
+
+    @Transaction
+    suspend fun installTranslation(translation: BibleTranslationEntity, verses: List<BibleVerseEntity>) {
+        require(translation.rightsVerified) { "Translation distribution rights must be verified before installation." }
+        require(translation.licenseName.isNotBlank() && translation.licenseUrl.isNotBlank()) {
+            "License name and license URL are required."
+        }
+        require(verses.isNotEmpty() && verses.all { it.translationId == translation.id }) {
+            "The package must contain verses for the selected translation."
+        }
+        addTranslation(translation)
+        insertVerses(verses)
+    }
 
     @Query("""
         SELECT v.* FROM bible_verse_search
