@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -124,7 +125,7 @@ class RecordingService : Service() {
                 val recordingId = id
                 if (file != null && recordingId != null && file.exists() && file.length() > 0L) {
                     val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
-                    scope.launch {
+                    runBlocking(Dispatchers.IO) {
                         QalDatabase.get(this@RecordingService).audioRecordingDao().insert(
                             AudioRecordingEntity(recordingId, "Recovered recording", file.absolutePath, duration, startedAt, "recovered")
                         )
