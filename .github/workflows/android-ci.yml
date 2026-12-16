@@ -36,6 +36,15 @@ jobs:
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
 
+      - name: Package authorized AMH_1962 New Testament
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 \
+            https://ebible.org/Scriptures/amh_usfm.zip \
+            --output "$RUNNER_TEMP/amh_usfm.zip"
+          python3 scripts/package_amh_1962.py \
+            --zip "$RUNNER_TEMP/amh_usfm.zip" \
+            --output app/src/main/assets/bibles/amh_1962.json
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -53,11 +62,13 @@ jobs:
       - name: Run unit tests
         run: gradle --no-daemon test
 
-      - name: Upload debug APK
+      - name: Upload debug APK and AMH_1962 corpus
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: qal-studio-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: qal-studio-debug-apk-and-amh-1962
+          path: |
+            app/build/outputs/apk/debug/*.apk
+            app/src/main/assets/bibles/amh_1962.json
           if-no-files-found: error
           retention-days: 14
