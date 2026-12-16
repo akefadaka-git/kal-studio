@@ -28,7 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.qalstudio.app.data.local.Amh1962Source
+import com.qalstudio.app.data.local.ProtestantCanon66
 import com.qalstudio.app.data.local.BiblePackageImporter
 import com.qalstudio.app.data.local.BibleVerseEntity
 import com.qalstudio.app.data.local.QalDatabase
@@ -100,7 +100,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (english) "No Bible editions installed yet." else "እስካሁን ምንም የመጽሐፍ ቅዱስ ትርጉም አልተጫነም።", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (english) "AMH_1962 is the Amharic New Testament based on the 1962 G.C. printed edition. Its source package is being prepared for offline installation." else "AMH_1962 በ1962 ዓ.ም. በታተመው እትም ላይ የተመሠረተ የአማርኛ አዲስ ኪዳን ነው። ለኦፍላይን መጫን የሚያስፈልገው ጥቅል እየተዘጋጀ ነው።",
+                        if (english) "QAL Studio follows the standard 66-book Protestant canon. The available AMH_1962 package is only the New Testament, not a complete Bible." else "QAL Studio መደበኛውን 66 መጻሕፍት ያለውን የፕሮቴስታንት ቀኖና ይከተላል። ያለው AMH_1962 ጥቅል አዲስ ኪዳንን ብቻ ይዟል፤ ሙሉ መጽሐፍ ቅዱስ አይደለም።",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -116,8 +116,9 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                     )
                 }
             }
-            if (selectedTranslationId == Amh1962Source.ID) {
-                Text(Amh1962Source.COPYRIGHT_NOTICE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (english) "Standard Protestant canon · 66 books (39 OT, 27 NT)" else "መደበኛ የፕሮቴስታንት ቀኖና · 66 መጻሕፍት (39 ብሉይ፣ 27 አዲስ ኪዳን)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (selectedTranslationId == "AMH_1962_NT") {
+                Text(if (english) "This installed Amharic edition contains the New Testament only; the Old Testament is not yet included." else "ይህ የተጫነው የአማርኛ እትም አዲስ ኪዳንን ብቻ ይዟል፤ ብሉይ ኪዳን ገና አልተካተተም።", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedTextField(
                 value = query,

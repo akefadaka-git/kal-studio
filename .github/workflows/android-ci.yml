@@ -15,60 +15,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  verify:
-    name: Build and verify
+  canon:
+    name: Validate 66-book canon and licensed source
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+      - name: Validate canonical manifest
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path("docs/bible-canon-66.json").read_text(encoding="utf-8"))
+          books=m["books"]
+          assert m["canonId"] == "PROTESTANT_66"
+          assert len(books) == 66
+          assert sum(b["testament"] == "OT" for b in books) == 39
+          assert sum(b["testament"] == "NT" for b in books) == 27
+          assert [b["order"] for b in books] == list(range(1,67))
+          assert len({b["code"] for b in books}) == 66
+          print("PASS: standard Protestant canon = 39 OT + 27 NT = 66")
+          PY
+      - name: Package licensed Amharic New Testament subset
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 https://ebible.org/Scriptures/amh_usfm.zip --output "$RUNNER_TEMP/amh_usfm.zip"
+          python3 scripts/package_amh_1962.py --manifest docs/bible-canon-66.json --zip "$RUNNER_TEMP/amh_usfm.zip" --output app/src/main/assets/bibles/amh_1962_nt.json
+      - name: Upload canon manifest and Amharic NT subset
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-canon-66-and-amh-nt
+          path: |
+            docs/bible-canon-66.json
+            app/src/main/assets/bibles/amh_1962_nt.json
+          if-no-files-found: error
+          retention-days: 14
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+  android:
+    name: Build, lint and test
+    runs-on: ubuntu-latest
+    needs: canon
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
-
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
-
-      - name: Package authorized AMH_1962 New Testament
-        run: |
-          curl --fail --location --retry 3 --retry-delay 2 \
-            https://ebible.org/Scriptures/amh_usfm.zip \
-            --output "$RUNNER_TEMP/amh_usfm.zip"
-          python3 scripts/package_amh_1962.py \
-            --zip "$RUNNER_TEMP/amh_usfm.zip" \
-            --output app/src/main/assets/bibles/amh_1962.json
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.5.0"
-
-      - name: Verify Gradle
-        run: gradle --version
-
-      - name: Assemble debug
-        run: gradle --no-daemon assembleDebug
-
-      - name: Run lint
-        run: gradle --no-daemon lint
-
-      - name: Run unit tests
-        run: gradle --no-daemon test
-
-      - name: Upload debug APK and AMH_1962 corpus
+      - run: gradle --version
+      - run: gradle --no-daemon assembleDebug
+      - run: gradle --no-daemon lint
+      - run: gradle --no-daemon test
+      - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: qal-studio-debug-apk-and-amh-1962
-          path: |
-            app/build/outputs/apk/debug/*.apk
-            app/src/main/assets/bibles/amh_1962.json
+          name: qal-studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
