@@ -1,9 +1,12 @@
 package com.qalstudio.app.data.local
 
 import android.content.Context
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.Fts4
+import androidx.room.FtsOptions
 import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
@@ -33,6 +36,44 @@ data class AudioRecordingEntity(
     val recoveryState: String = "complete"
 )
 
+@Entity(
+    tableName = "bible_translations",
+    indices = [Index(value = ["languageCode", "rightsVerified"])]
+)
+data class BibleTranslationEntity(
+    @PrimaryKey val id: String,
+    val displayName: String,
+    val languageCode: String,
+    val publisher: String,
+    val licenseName: String,
+    val licenseUrl: String,
+    val rightsVerified: Boolean,
+    val importedAt: Long
+)
+
+@Entity(
+    tableName = "bible_verses",
+    indices = [
+        Index(value = ["translationId", "bookOrder", "chapter", "verseNumber"], unique = true)
+    ]
+)
+data class BibleVerseEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val translationId: String,
+    val bookCode: String,
+    val bookName: String,
+    val bookOrder: Int,
+    val chapter: Int,
+    val verseNumber: Int,
+    @ColumnInfo(name = "text") val text: String
+)
+
+@Fts4(contentEntity = BibleVerseEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
+@Entity(tableName = "bible_verse_search")
+data class BibleVerseSearchEntity(
+    @ColumnInfo(name = "text") val text: String
+)
+
 @Dao
 interface SermonDao {
     @Query("SELECT * FROM sermon_drafts ORDER BY updatedAt DESC")
@@ -54,14 +95,47 @@ interface AudioRecordingDao {
     suspend fun insert(recording: AudioRecordingEntity)
 }
 
+@Dao
+interface BibleDao {
+    @Query("SELECT * FROM bible_translations WHERE rightsVerified = 1 ORDER BY displayName")
+    fun observeLicensedTranslations(): Flow<List<BibleTranslationEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun addTranslation(translation: BibleTranslationEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertVerses(verses: List<BibleVerseEntity>)
+
+    @Query("""
+        SELECT v.* FROM bible_verse_search
+        JOIN bible_verses AS v ON v.id = bible_verse_search.rowid
+        WHERE bible_verse_search MATCH :matchQuery
+          AND v.translationId = :translationId
+        ORDER BY v.bookOrder, v.chapter, v.verseNumber
+        LIMIT :limit
+    """)
+    suspend fun searchVerses(
+        matchQuery: String,
+        translationId: String,
+        limit: Int = 100
+    ): List<BibleVerseEntity>
+}
+
 @Database(
-    entities = [SermonDraftEntity::class, AudioRecordingEntity::class],
-    version = 1,
+    entities = [
+        SermonDraftEntity::class,
+        AudioRecordingEntity::class,
+        BibleTranslationEntity::class,
+        BibleVerseEntity::class,
+        BibleVerseSearchEntity::class
+    ],
+    version = 2,
     exportSchema = true
 )
 abstract class QalDatabase : RoomDatabase() {
     abstract fun sermonDao(): SermonDao
     abstract fun audioRecordingDao(): AudioRecordingDao
+    abstract fun bibleDao(): BibleDao
 
     companion object {
         @Volatile private var instance: QalDatabase? = null
@@ -71,7 +145,7 @@ abstract class QalDatabase : RoomDatabase() {
                 context.applicationContext,
                 QalDatabase::class.java,
                 "qal-studio.db"
-            ).build().also { instance = it }
+            ).fallbackToDestructiveMigration().build().also { instance = it }
         }
     }
 }
