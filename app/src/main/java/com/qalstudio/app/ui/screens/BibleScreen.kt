@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.qalstudio.app.data.local.Amh1962Source
 import com.qalstudio.app.data.local.BiblePackageImporter
 import com.qalstudio.app.data.local.BibleVerseEntity
 import com.qalstudio.app.data.local.QalDatabase
@@ -92,14 +93,14 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
         androidx.compose.material3.Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
         Text(if (english) "Bible library" else "የመጽሐፍ ቅዱስ ቤተ መጻሕፍት", style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) }) {
-            Text(if (english) "Import licensed Bible package" else "ፈቃድ ያለው መጽሐፍ ቅዱስ ጫን")
+            Text(if (english) "Import Bible package" else "የመጽሐፍ ቅዱስ ጥቅል ጫን")
         }
         if (translations.isEmpty()) {
             Card {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(if (english) "No licensed editions installed." else "ፈቃድ ያላቸው ትርጉሞች አልተጫኑም።", style = MaterialTheme.typography.titleMedium)
+                    Text(if (english) "No Bible editions installed yet." else "እስካሁን ምንም የመጽሐፍ ቅዱስ ትርጉም አልተጫነም።", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        if (english) "Import a QAL Bible JSON package only when its publisher has granted distribution rights. The app does not bundle copyrighted Scripture." else "የስርጭት ፈቃድ ያለውን የQAL መጽሐፍ ቅዱስ JSON ጥቅል ብቻ ጫን። መተግበሪያው የቅጂ መብት ያለውን ጽሑፍ አያካትትም።",
+                        if (english) "AMH_1962 is the Amharic New Testament based on the 1962 G.C. printed edition. Its source package is being prepared for offline installation." else "AMH_1962 በ1962 ዓ.ም. በታተመው እትም ላይ የተመሠረተ የአማርኛ አዲስ ኪዳን ነው። ለኦፍላይን መጫን የሚያስፈልገው ጥቅል እየተዘጋጀ ነው።",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -114,6 +115,9 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                         color = if (selectedTranslationId == edition.id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
                     )
                 }
+            }
+            if (selectedTranslationId == Amh1962Source.ID) {
+                Text(Amh1962Source.COPYRIGHT_NOTICE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             OutlinedTextField(
                 value = query,
