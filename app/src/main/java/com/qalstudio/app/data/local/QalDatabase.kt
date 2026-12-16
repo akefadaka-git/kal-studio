@@ -129,7 +129,7 @@ interface BibleDao {
         BibleVerseEntity::class,
         BibleVerseSearchEntity::class
     ],
-    version = 2,
+    version = 1,
     exportSchema = true
 )
 abstract class QalDatabase : RoomDatabase() {
@@ -145,7 +145,7 @@ abstract class QalDatabase : RoomDatabase() {
                 context.applicationContext,
                 QalDatabase::class.java,
                 "qal-studio.db"
-            ).fallbackToDestructiveMigration().build().also { instance = it }
+            ).build().also { instance = it }
         }
     }
 }
