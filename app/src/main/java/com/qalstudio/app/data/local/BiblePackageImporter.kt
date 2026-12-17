@@ -3,21 +3,51 @@ package com.qalstudio.app.data.local
 import org.json.JSONObject
 import java.io.InputStream
 
+data class CanonBook(val code: String, val name: String, val order: Int, val testament: String)
+
 object ProtestantCanon66 {
     const val ID = "PROTESTANT_66"
     const val TOTAL_BOOKS = 66
     const val OLD_TESTAMENT_BOOKS = 39
     const val NEW_TESTAMENT_BOOKS = 27
-    val books: List<Pair<String, Int>> = listOf(
-        "GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL".split(" ").mapIndexed { i, code -> code to i + 1 } +
-        "MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(" ").mapIndexed { i, code -> code to i + 40 }
-    ).flatten()
-    fun validatePackage(meta: JSONObject, verses: List<BibleVerseEntity>) {
-        require(meta.optJSONObject("canon")?.optString("id") == ID) { "Package must declare the standard Protestant 66-book canon." }
-        require(meta.optJSONObject("canon")?.optInt("totalBooks") == TOTAL_BOOKS) { "Canon must contain 66 books." }
-        val allowed = books.map { it.first }.toSet()
-        require(verses.all { it.bookCode in allowed }) { "Package contains a book outside the standard 66-book canon." }
-        require(verses.map { it.bookCode }.distinct().size <= TOTAL_BOOKS) { "Invalid book count." }
+    val books: List<CanonBook> = listOf(
+        "Genesis|Exodus|Leviticus|Numbers|Deuteronomy|Joshua|Judges|Ruth|1 Samuel|2 Samuel|1 Kings|2 Kings|1 Chronicles|2 Chronicles|Ezra|Nehemiah|Esther|Job|Psalms|Proverbs|Ecclesiastes|Song of Solomon|Isaiah|Jeremiah|Lamentations|Ezekiel|Daniel|Hosea|Joel|Amos|Obadiah|Jonah|Micah|Nahum|Habakkuk|Zephaniah|Haggai|Zechariah|Malachi".split("|").mapIndexed { i, name ->
+            CanonBook(listOf("GEN EXO LEV NUM DEU JOS JDG RUT 1SA 2SA 1KI 2KI 1CH 2CH EZR NEH EST JOB PSA PRO ECC SNG ISA JER LAM EZK DAN HOS JOL AMO OBA JON MIC NAM HAB ZEP HAG ZEC MAL".split(" ")[i], name, i + 1, "OT")
+        } + "Matthew|Mark|Luke|John|Acts|Romans|1 Corinthians|2 Corinthians|Galatians|Ephesians|Philippians|Colossians|1 Thessalonians|2 Thessalonians|1 Timothy|2 Timothy|Titus|Philemon|Hebrews|James|1 Peter|2 Peter|1 John|2 John|3 John|Jude|Revelation".split("|").mapIndexed { i, name ->
+            CanonBook("MAT MRK LUK JHN ACT ROM 1CO 2CO GAL EPH PHP COL 1TH 2TH 1TI 2TI TIT PHM HEB JAS 1PE 2PE 1JN 2JN 3JN JUD REV".split(" ")[i], name, i + 40, "NT")
+        }
+    private val byCode = books.associateBy { it.code }
+
+    fun validatePackage(root: JSONObject, verses: List<BibleVerseEntity>) {
+        val canon = root.optJSONObject("canon")
+        require(canon?.optString("id") == ID && canon.optInt("totalBooks") == TOTAL_BOOKS) {
+            "Package must declare the standard Protestant 66-book canon."
+        }
+        require(books.size == TOTAL_BOOKS && books.map { it.order } == (1..66).toList()) {
+            "The application canonical book registry is invalid."
+        }
+        val jsonVerses = root.getJSONArray("verses")
+        require(jsonVerses.length() == verses.size)
+        verses.forEachIndexed { index, verse ->
+            val canonical = byCode[verse.bookCode]
+                ?: throw IllegalArgumentException("Unsupported canonical book code: ${verse.bookCode}")
+            require(verse.bookName == canonical.name && verse.bookOrder == canonical.order) {
+                "Book identity/order mismatch for ${verse.bookCode}; expected ${canonical.name} at ${canonical.order}."
+            }
+            val testament = jsonVerses.getJSONObject(index).optString("testament")
+            require(testament == canonical.testament) {
+                "Testament mismatch for ${verse.bookCode}; expected ${canonical.testament}."
+            }
+        }
+        require(verses.map { it.bookCode to it.chapter to it.verseNumber }.distinct().size == verses.size) {
+            "Package contains duplicate verse references."
+        }
+        val declaredScope = root.optJSONObject("translation")?.optString("scope").orEmpty()
+        if (declaredScope == "New Testament only") {
+            require(verses.all { byCode.getValue(it.bookCode).testament == "NT" }) {
+                "A New Testament-only translation cannot contain Old Testament verses."
+            }
+        }
     }
 }
 
@@ -40,12 +70,15 @@ object BiblePackageImporter {
             )
         }
         ProtestantCanon66.validatePackage(root, verses)
-        require(meta.optBoolean("rightsVerified", false)) { "Translation distribution rights must be verified." }
         require(meta.optString("licenseName").isNotBlank() && meta.optString("licenseUrl").isNotBlank()) {
             "Package license metadata is required."
         }
         require(verses.all { it.chapter > 0 && it.verseNumber > 0 && it.text.isNotBlank() }) {
             "Bible verse records must have a valid chapter, verse number and text."
+        }
+        val archiveDigest = meta.optString("sourceArchiveSha256")
+        require(archiveDigest.isBlank() || archiveDigest.matches(Regex("[a-fA-F0-9]{64}"))) {
+            "Source archive digest must be a SHA-256 hex value."
         }
         val translation = BibleTranslationEntity(
             id = meta.getString("id"),
@@ -54,8 +87,17 @@ object BiblePackageImporter {
             publisher = meta.optString("publisher", ""),
             licenseName = meta.getString("licenseName"),
             licenseUrl = meta.getString("licenseUrl"),
-            rightsVerified = true,
-            importedAt = System.currentTimeMillis()
+            // Package metadata is untrusted input and cannot assert its own rights status.
+            rightsVerified = false,
+            importedAt = System.currentTimeMillis(),
+            sourceUrl = meta.optString("licenseUrl"),
+            sourceArchive = meta.optString("sourceArchive"),
+            sourceArchiveSha256 = archiveDigest.lowercase(),
+            printedEdition = meta.optString("printedEdition"),
+            digitalRevision = meta.optString("digitalRevision"),
+            corpusScope = meta.optString("scope"),
+            copyrightNotice = meta.optString("copyrightNotice"),
+            rightsStatus = "NOT_INDEPENDENTLY_VERIFIED"
         )
         kotlinx.coroutines.runBlocking { dao.installTranslation(translation, verses) }
         return verses.size
