@@ -65,6 +65,8 @@ def main():
                 rows.extend(parsed); seen.update(r["bookCode"] for r in parsed)
     missing=set(names)-seen
     if missing: raise SystemExit(f"Amharic NT source incomplete: {len(seen)}/27 books; missing {sorted(missing)}")
+    for row in rows:
+        row["testament"] = "NT"
     rows.sort(key=lambda r:(r["bookOrder"],r["chapter"],r["verseNumber"]))
     keys=[(r["bookCode"],r["chapter"],r["verseNumber"]) for r in rows]
     if not rows or len(keys)!=len(set(keys)): raise SystemExit("Empty or duplicate verse records")
