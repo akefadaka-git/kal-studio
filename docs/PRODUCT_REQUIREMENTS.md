@@ -57,7 +57,7 @@ QAL Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 - Digital revision: 2003.
 - Source: https://ebible.org/amh/copyright.htm
 - Source corpus available at that location is the New Testament, not the complete Ethiopian canon.
-- Non-commercial use is permitted when the complete source copyright statement is included.
+- The source page describes non-commercial use as permitted when the complete source copyright statement is included. QAL Studio must obtain written confirmation from the Bible Society of Ethiopia that its voluntary-donation model remains within those terms before release.
 - Preserve the full notice in app attribution and package metadata.
 - Do not use the text commercially without written permission from the Bible Society of Ethiopia.
 - Voluntary donations do not grant users special access or benefits and must remain separate from Scripture access.
