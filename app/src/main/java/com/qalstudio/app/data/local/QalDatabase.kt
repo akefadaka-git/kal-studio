@@ -187,7 +187,7 @@ abstract class QalDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE bible_translations ADD COLUMN digitalRevision TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE bible_translations ADD COLUMN corpusScope TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE bible_translations ADD COLUMN copyrightNotice TEXT NOT NULL DEFAULT ''")
-                db.execSQL("ALTER TABLE bible_translations ADD COLUMN rightsStatus TEXT NOT NULL DEFAULT 'LEGACY_UNVERIFIED'")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN rightsStatus TEXT NOT NULL DEFAULT 'UNVERIFIED'")
                 db.execSQL("UPDATE bible_translations SET rightsVerified = 0, rightsStatus = 'LEGACY_UNVERIFIED'")
             }
         }
