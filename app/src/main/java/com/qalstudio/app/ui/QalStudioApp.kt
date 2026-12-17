@@ -32,18 +32,10 @@ import com.qalstudio.app.ui.screens.RecordingScreen
 import com.qalstudio.app.ui.screens.SermonScreen
 import com.qalstudio.app.ui.theme.QalTheme
 
-private enum class Destination(val amharic: String, val english: String) {
-    HOME("መነሻ", "Home"),
-    BIBLE("መጽሐፍ", "Bible"),
-    SERMON("ስብከት", "Sermon"),
-    RECORDING("ቅጂ", "Record"),
-    LIBRARY("ቤተ መጻሕፍት", "Library")
-}
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QalStudioApp() {
-    var selected by rememberSaveable { mutableStateOf(Destination.HOME.name) }
+    var selected by rememberSaveable { mutableStateOf(WorkspaceDestination.HOME.name) }
     var english by rememberSaveable { mutableStateOf(false) }
     var dark by rememberSaveable { mutableStateOf(false) }
 
@@ -77,14 +69,14 @@ fun QalStudioApp() {
                 },
                 bottomBar = {
                     NavigationBar {
-                        Destination.entries.forEach { destination ->
-                            val label = if (english) destination.english else destination.amharic
+                        WorkspaceDestination.entries.forEach { destination ->
+                            val label = destination.label(english)
                             val icon = when (destination) {
-                                Destination.HOME -> Icons.Default.Home
-                                Destination.BIBLE -> Icons.Default.MenuBook
-                                Destination.SERMON -> Icons.Default.AutoStories
-                                Destination.RECORDING -> Icons.Default.Mic
-                                Destination.LIBRARY -> Icons.Default.LibraryBooks
+                                WorkspaceDestination.HOME -> Icons.Default.Home
+                                WorkspaceDestination.BIBLE -> Icons.Default.MenuBook
+                                WorkspaceDestination.SERMON -> Icons.Default.AutoStories
+                                WorkspaceDestination.RECORDING -> Icons.Default.Mic
+                                WorkspaceDestination.LIBRARY -> Icons.Default.LibraryBooks
                             }
                             NavigationBarItem(
                                 selected = selected == destination.name,
@@ -96,12 +88,12 @@ fun QalStudioApp() {
                     }
                 }
             ) { padding ->
-                when (Destination.valueOf(selected)) {
-                    Destination.HOME -> HomeScreen(english, Modifier.padding(padding), onNavigate = { selected = it })
-                    Destination.BIBLE -> BibleScreen(english, Modifier.padding(padding))
-                    Destination.SERMON -> SermonScreen(english, Modifier.padding(padding))
-                    Destination.RECORDING -> RecordingScreen(english, Modifier.padding(padding))
-                    Destination.LIBRARY -> LibraryScreen(english, Modifier.padding(padding))
+                when (WorkspaceDestination.fromStoredName(selected)) {
+                    WorkspaceDestination.HOME -> HomeScreen(english, Modifier.padding(padding), onNavigate = { selected = it })
+                    WorkspaceDestination.BIBLE -> BibleScreen(english, Modifier.padding(padding))
+                    WorkspaceDestination.SERMON -> SermonScreen(english, Modifier.padding(padding))
+                    WorkspaceDestination.RECORDING -> RecordingScreen(english, Modifier.padding(padding))
+                    WorkspaceDestination.LIBRARY -> LibraryScreen(english, Modifier.padding(padding))
                 }
             }
         }
