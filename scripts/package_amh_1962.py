@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Validate the standard 66-book Protestant canon and package the licensed Amharic NT subset."""
-import argparse, json, re, sys, zipfile
+import argparse, hashlib, json, re, sys, zipfile
 from pathlib import Path
 
 def load_manifest(path):
@@ -68,14 +68,15 @@ def main():
     rows.sort(key=lambda r:(r["bookOrder"],r["chapter"],r["verseNumber"]))
     keys=[(r["bookCode"],r["chapter"],r["verseNumber"]) for r in rows]
     if not rows or len(keys)!=len(set(keys)): raise SystemExit("Empty or duplicate verse records")
+    archive_sha256 = hashlib.sha256(Path(args.zip).read_bytes()).hexdigest()
     payload={"canon":{"id":canon["canonId"],"totalBooks":66,"oldTestamentBooks":39,"newTestamentBooks":27},
       "translation":{"id":"AMH_1962_NT","displayName":"አዲስ ኪዳን — 1962 ዓ.ም.","languageCode":"am","publisher":"United Bible Societies",
       "licenseName":"Non-commercial use with required copyright statement","licenseUrl":"https://ebible.org/amh/copyright.htm",
-      "rightsVerified":True,"scope":"New Testament only","canonicalBookCount":66,
+      "rightsVerified":False,"rightsStatus":"NOT_INDEPENDENTLY_VERIFIED","scope":"New Testament only","canonicalBookCount":66,
       "copyrightNotice":"The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!",
-      "sourceArchive":"https://ebible.org/Scriptures/amh_usfm.zip","printedEdition":"1962 G.C.","digitalRevision":"2003"},
+      "sourceArchive":"https://ebible.org/Scriptures/amh_usfm.zip","sourceArchiveSha256":archive_sha256,"printedEdition":"1962 G.C.","digitalRevision":"2003"},
       "verses":rows}
     out=Path(args.output); out.parent.mkdir(parents=True,exist_ok=True)
     out.write_text(json.dumps(payload,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
-    print(json.dumps({"canonBooks":66,"oldTestamentBooks":39,"newTestamentBooks":27,"packagedBooks":len(seen),"verses":len(rows),"scope":"NT only"}))
+    print(json.dumps({"canonBooks":66,"oldTestamentBooks":39,"newTestamentBooks":27,"packagedBooks":len(seen),"verses":len(rows),"scope":"NT only","sourceArchiveSha256":archive_sha256}))
 if __name__=="__main__": main()
