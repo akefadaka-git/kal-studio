@@ -39,7 +39,7 @@ Required attribution:
 
 > The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!
 
-QAL Studio is completely free and donation-supported. Donations do not provide access to features or content and do not change the non-commercial educational purpose of the app. The source text must not be used commercially without written permission from the Bible Society of Ethiopia.
+QAL Studio is completely free. Donations are voluntary and never provide access to features or content. Whether voluntary donations are compatible with the source's non-commercial terms requires written confirmation from the Bible Society of Ethiopia before release. The source text must not be used commercially without written permission from the Bible Society of Ethiopia.
 
 ## Architecture
 
