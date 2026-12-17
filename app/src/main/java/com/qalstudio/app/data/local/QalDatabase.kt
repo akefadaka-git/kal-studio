@@ -189,6 +189,7 @@ abstract class QalDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE bible_translations ADD COLUMN copyrightNotice TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE bible_translations ADD COLUMN rightsStatus TEXT NOT NULL DEFAULT 'UNVERIFIED'")
                 db.execSQL("UPDATE bible_translations SET rightsVerified = 0, rightsStatus = 'LEGACY_UNVERIFIED'")
+                db.execSQL("UPDATE bible_translations SET publisher = 'United Bible Societies', licenseName = 'Non-commercial use with required copyright statement', licenseUrl = 'https://ebible.org/amh/copyright.htm', sourceUrl = 'https://ebible.org/amh/copyright.htm', sourceArchive = 'https://ebible.org/Scriptures/amh_usfm.zip', printedEdition = '1962 G.C.', digitalRevision = '2003', corpusScope = 'New Testament only', copyrightNotice = 'The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!' WHERE id = 'AMH_1962_NT'")
             }
         }
     }
