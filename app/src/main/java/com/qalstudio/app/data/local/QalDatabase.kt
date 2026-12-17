@@ -117,11 +117,14 @@ interface BibleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun addTranslation(translation: BibleTranslationEntity)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertVerses(verses: List<BibleVerseEntity>)
 
     @Query("DELETE FROM bible_verses WHERE translationId = :translationId")
     suspend fun deleteVersesForTranslation(translationId: String)
+
+    @Query("SELECT * FROM bible_verses WHERE translationId = :translationId ORDER BY bookOrder, chapter, verseNumber")
+    suspend fun getVersesForTranslation(translationId: String): List<BibleVerseEntity>
 
     @Transaction
     suspend fun installTranslation(translation: BibleTranslationEntity, verses: List<BibleVerseEntity>) {
@@ -130,6 +133,10 @@ interface BibleDao {
         }
         require(verses.isNotEmpty() && verses.all { it.translationId == translation.id }) {
             "The package must contain verses for the selected translation."
+        }
+        val references = verses.map { Triple(it.bookCode, it.chapter, it.verseNumber) }
+        require(references.distinct().size == references.size) {
+            "The translation package contains duplicate verse references."
         }
         deleteVersesForTranslation(translation.id)
         addTranslation(translation)
