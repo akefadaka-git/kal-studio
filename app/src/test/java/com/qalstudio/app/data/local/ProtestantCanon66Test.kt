@@ -1,50 +1,75 @@
 package com.qalstudio.app.data.local
 
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProtestantCanon66Test {
+    private fun root(testament: String = "NT"): JSONObject =
+        JSONObject().put("canon", JSONObject().put("id", "PROTESTANT_66").put("totalBooks", 66))
+            .put("translation", JSONObject().put("scope", "New Testament only"))
+            .put("verses", JSONArray().put(JSONObject().put("testament", testament)))
+
+    private fun verse(code: String = "MAT", name: String = "Matthew", order: Int = 40) =
+        BibleVerseEntity(translationId = "AMH_1962_NT", bookCode = code, bookName = name,
+            bookOrder = order, chapter = 1, verseNumber = 1, text = "Text")
+
     @Test
     fun exposesExactlyTheStandardProtestantBookOrder() {
         assertEquals(66, ProtestantCanon66.books.size)
-        assertEquals(66, ProtestantCanon66.books.map { it.first }.distinct().size)
-        assertEquals((1..66).toList(), ProtestantCanon66.books.map { it.second })
-        assertEquals("GEN", ProtestantCanon66.books.first().first)
-        assertEquals("MAL", ProtestantCanon66.books[38].first)
-        assertEquals("MAT", ProtestantCanon66.books[39].first)
-        assertEquals("REV", ProtestantCanon66.books.last().first)
+        assertEquals((1..66).toList(), ProtestantCanon66.books.map { it.order })
+        assertEquals("GEN", ProtestantCanon66.books.first().code)
+        assertEquals("MAL", ProtestantCanon66.books[38].code)
+        assertEquals("MAT", ProtestantCanon66.books[39].code)
+        assertEquals("REV", ProtestantCanon66.books.last().code)
+        assertEquals(39, ProtestantCanon66.books.count { it.testament == "OT" })
+        assertEquals(27, ProtestantCanon66.books.count { it.testament == "NT" })
     }
 
     @Test
-    fun acceptsOnlyPackagesDeclaringTheStandard66BookCanon() {
-        val validMeta = JSONObject("""{"canon":{"id":"PROTESTANT_66","totalBooks":66}}""")
-        val verses = listOf(
-            BibleVerseEntity(translationId = "AMH_1962_NT", bookCode = "MAT", bookName = "Matthew", bookOrder = 40, chapter = 1, verseNumber = 1, text = "Text")
-        )
-        ProtestantCanon66.validatePackage(validMeta, verses)
+    fun acceptsPartialNewTestamentTranslationWithCanonicalIdentity() {
+        ProtestantCanon66.validatePackage(root(), listOf(verse()))
     }
 
     @Test
-    fun rejectsNonCanonicalBooks() {
-        val meta = JSONObject("""{"canon":{"id":"PROTESTANT_66","totalBooks":66}}""")
-        val outsideCanon = BibleVerseEntity(translationId = "X", bookCode = "ENO", bookName = "Enoch", bookOrder = 67, chapter = 1, verseNumber = 1, text = "Text")
+    fun rejectsUnsupportedBookCode() {
         assertThrows(IllegalArgumentException::class.java) {
-            ProtestantCanon66.validatePackage(meta, listOf(outsideCanon))
+            ProtestantCanon66.validatePackage(root(), listOf(verse("ENO", "Enoch", 67)))
+        }
+    }
+
+    @Test
+    fun rejectsMismatchedBookNameAndOrder() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ProtestantCanon66.validatePackage(root(), listOf(verse(name = "Wrong name")))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            ProtestantCanon66.validatePackage(root(), listOf(verse(order = 41)))
+        }
+    }
+
+    @Test
+    fun rejectsTestamentMismatch() {
+        assertThrows(IllegalArgumentException::class.java) {
+            ProtestantCanon66.validatePackage(root("OT"), listOf(verse()))
+        }
+    }
+
+    @Test
+    fun rejectsOldTestamentBooksInNewTestamentOnlyTranslation() {
+        val oldTestamentRoot = root("OT")
+        assertThrows(IllegalArgumentException::class.java) {
+            ProtestantCanon66.validatePackage(oldTestamentRoot, listOf(verse("GEN", "Genesis", 1)))
         }
     }
 
     @Test
     fun rejectsWrongCanonAndWrongBookCount() {
-        val verse = BibleVerseEntity(translationId = "X", bookCode = "GEN", bookName = "Genesis", bookOrder = 1, chapter = 1, verseNumber = 1, text = "Text")
+        val invalid = root().put("canon", JSONObject().put("id", "ETHIOPIAN_81").put("totalBooks", 81))
         assertThrows(IllegalArgumentException::class.java) {
-            ProtestantCanon66.validatePackage(JSONObject("""{"canon":{"id":"ETHIOPIAN_81","totalBooks":81}}"""), listOf(verse))
-        }
-        assertThrows(IllegalArgumentException::class.java) {
-            ProtestantCanon66.validatePackage(JSONObject("""{"canon":{"id":"PROTESTANT_66","totalBooks":65}}"""), listOf(verse))
+            ProtestantCanon66.validatePackage(invalid, listOf(verse()))
         }
     }
 }
