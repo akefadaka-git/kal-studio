@@ -52,14 +52,14 @@ data class BibleTranslationEntity(
     val licenseUrl: String,
     val rightsVerified: Boolean,
     val importedAt: Long,
-    val sourceUrl: String = "",
-    val sourceArchive: String = "",
-    val sourceArchiveSha256: String = "",
-    val printedEdition: String = "",
-    val digitalRevision: String = "",
-    val corpusScope: String = "",
-    val copyrightNotice: String = "",
-    val rightsStatus: String = "UNVERIFIED"
+    @ColumnInfo(defaultValue = "''") val sourceUrl: String = "",
+    @ColumnInfo(defaultValue = "''") val sourceArchive: String = "",
+    @ColumnInfo(defaultValue = "''") val sourceArchiveSha256: String = "",
+    @ColumnInfo(defaultValue = "''") val printedEdition: String = "",
+    @ColumnInfo(defaultValue = "''") val digitalRevision: String = "",
+    @ColumnInfo(defaultValue = "''") val corpusScope: String = "",
+    @ColumnInfo(defaultValue = "''") val copyrightNotice: String = "",
+    @ColumnInfo(defaultValue = "'UNVERIFIED'") val rightsStatus: String = "UNVERIFIED"
 )
 
 @Entity(
