@@ -36,8 +36,8 @@ jobs:
           assert all(b.get("code") and b.get("name") and b.get("testament") in ("OT","NT") for b in books)
           import re
           kotlin=Path("app/src/main/java/com/qalstudio/app/data/local/BiblePackageImporter.kt").read_text(encoding="utf-8")
-          names=re.findall(r'"([^"]+)"\\.split\\("\\|"\\)\\.mapIndexed', kotlin)
-          groups=re.findall(r'CanonBook\\("([^"]+)"\\.split\\(" " \\)\\[i\\], name, i \\+ (\\d+), "(OT|NT)"\\)', kotlin)
+          names=re.findall(r'"([^"]+)"\.split\("\|"\)\.mapIndexed', kotlin)
+          groups=re.findall(r'CanonBook\("([^"]+)"\.split\(" "\)\[i\], name, i \+ (\d+), "(OT|NT)"\)', kotlin)
           if len(names) != 2 or len(groups) != 2:
               raise SystemExit("Kotlin canonical registry could not be parsed for manifest parity check")
           kotlin_books=[]
