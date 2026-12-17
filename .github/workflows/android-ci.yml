@@ -71,7 +71,45 @@ jobs:
       - run: gradle --no-daemon assembleDebug
       - run: gradle --no-daemon lint
       - run: gradle --no-daemon test
-      - name: Upload debug APK
+      - name: Upload JUnit unit-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-junit-test-results
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce non-zero executed unit-test count
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml"))
+          if not files:
+              raise SystemExit("FAIL: no JUnit XML reports found for :app:testDebugUnitTest")
+
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for path in files:
+              root = ET.parse(path).getroot()
+              suites = [root] if root.tag.endswith("testsuite") else [
+                  node for node in root.iter() if node.tag.endswith("testsuite")
+              ]
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, "0"))
+
+          executed = totals["tests"] - totals["skipped"]
+          print(f"JUnit unit-test totals: {totals}; executed={executed}; report_files={len(files)}")
+          if totals["tests"] <= 0 or executed <= 0:
+              raise SystemExit("FAIL: :app:testDebugUnitTest must execute at least one non-skipped test")
+          if totals["failures"] or totals["errors"]:
+              raise SystemExit("FAIL: JUnit reports contain failed tests or errors")
+          print("PASS: :app:testDebugUnitTest executed a non-zero number of tests with no failures")
+          PY
+      - name: Upload debug APK"
         if: success()
         uses: actions/upload-artifact@v4
         with:
