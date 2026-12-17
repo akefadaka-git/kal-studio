@@ -33,6 +33,7 @@ jobs:
           assert sum(b["testament"] == "NT" for b in books) == 27
           assert [b["order"] for b in books] == list(range(1,67))
           assert len({b["code"] for b in books}) == 66
+          assert all(b.get("code") and b.get("name") and b.get("testament") in ("OT","NT") for b in books)
           print("PASS: standard Protestant canon = 39 OT + 27 NT = 66")
           PY
       - name: Package licensed Amharic New Testament subset
@@ -55,6 +56,25 @@ jobs:
     needs: canon
     steps:
       - uses: actions/checkout@v4
+      - name: Download generated canon and Bible corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: qal-studio-canon-66-and-amh-nt
+          path: .
+      - name: Verify generated corpus before build
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("app/src/main/assets/bibles/amh_1962_nt.json")
+          assert p.is_file() and p.stat().st_size > 0, "Generated Amharic NT asset missing"
+          data=json.loads(p.read_text(encoding="utf-8"))
+          assert data["translation"]["scope"] == "New Testament only"
+          assert len({v["bookCode"] for v in data["verses"]}) == 27
+          assert len(data["verses"]) > 0
+          assert data["translation"]["copyrightNotice"].strip()
+          print(f"PASS: {p} packaged source contains 27 NT books and {len(data['verses'])} verses")
+          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -69,6 +89,20 @@ jobs:
           gradle-version: "9.5.0"
       - run: gradle --version
       - run: gradle --no-daemon assembleDebug
+      - name: Verify Bible corpus is embedded in APK
+        run: |
+          python3 - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          apks=list(Path("app/build/outputs/apk/debug").glob("*.apk"))
+          assert apks, "Debug APK was not produced"
+          with zipfile.ZipFile(apks[0]) as apk:
+              name="assets/bibles/amh_1962_nt.json"
+              assert name in apk.namelist(), f"{name} missing from APK"
+              payload=json.loads(apk.read(name))
+          assert len({v["bookCode"] for v in payload["verses"]}) == 27
+          print(f"PASS: {apks[0]} embeds {name} with 27 NT books")
+          PY
       - run: gradle --no-daemon lint
       - run: gradle --no-daemon test
       - name: Upload JUnit unit-test reports
@@ -90,7 +124,6 @@ jobs:
           files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml"))
           if not files:
               raise SystemExit("FAIL: no JUnit XML reports found for :app:testDebugUnitTest")
-
           totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
           for path in files:
               root = ET.parse(path).getroot()
@@ -100,7 +133,6 @@ jobs:
               for suite in suites:
                   for key in totals:
                       totals[key] += int(suite.attrib.get(key, "0"))
-
           executed = totals["tests"] - totals["skipped"]
           print(f"JUnit unit-test totals: {totals}; executed={executed}; report_files={len(files)}")
           if totals["tests"] <= 0 or executed <= 0:
@@ -109,7 +141,7 @@ jobs:
               raise SystemExit("FAIL: JUnit reports contain failed tests or errors")
           print("PASS: :app:testDebugUnitTest executed a non-zero number of tests with no failures")
           PY
-      - name: Upload debug APK"
+      - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
