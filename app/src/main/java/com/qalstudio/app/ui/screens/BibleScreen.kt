@@ -41,7 +41,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val database = remember { QalDatabase.get(context) }
     val dao = database.bibleDao()
-    val translations by dao.observeLicensedTranslations().collectAsState(initial = emptyList())
+    val translations by dao.observeAvailableTranslations().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selectedTranslationId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -117,6 +117,20 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                 }
             }
             Text(if (english) "Standard Protestant canon · 66 books (39 OT, 27 NT)" else "መደበኛ የፕሮቴስታንት ቀኖና · 66 መጻሕፍት (39 ብሉይ፣ 27 አዲስ ኪዳን)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            val selectedEdition = translations.firstOrNull { it.id == selectedTranslationId }
+            if (selectedEdition != null) {
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(if (english) "SOURCE & COPYRIGHT" else "ምንጭና የቅጂ መብት", style = MaterialTheme.typography.labelLarge)
+                        Text("Rights status: ${selectedEdition.rightsStatus}. Package metadata is not accepted as proof of distribution rights.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        if (selectedEdition.printedEdition.isNotBlank()) Text("Printed edition: ${selectedEdition.printedEdition}")
+                        if (selectedEdition.digitalRevision.isNotBlank()) Text("Digital revision: ${selectedEdition.digitalRevision}")
+                        if (selectedEdition.corpusScope.isNotBlank()) Text("Corpus: ${selectedEdition.corpusScope}")
+                        if (selectedEdition.sourceArchiveSha256.isNotBlank()) Text("Source archive SHA-256: ${selectedEdition.sourceArchiveSha256}", style = MaterialTheme.typography.bodySmall)
+                        if (selectedEdition.copyrightNotice.isNotBlank()) Text(selectedEdition.copyrightNotice, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
             if (selectedTranslationId == "AMH_1962_NT") {
                 Text(if (english) "This installed Amharic edition contains the New Testament only; the Old Testament is not yet included." else "ይህ የተጫነው የአማርኛ እትም አዲስ ኪዳንን ብቻ ይዟል፤ ብሉይ ኪዳን ገና አልተካተተም።", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
