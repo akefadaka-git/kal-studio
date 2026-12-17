@@ -15,6 +15,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "sermon_drafts", indices = [Index("updatedAt")])
@@ -49,7 +51,15 @@ data class BibleTranslationEntity(
     val licenseName: String,
     val licenseUrl: String,
     val rightsVerified: Boolean,
-    val importedAt: Long
+    val importedAt: Long,
+    val sourceUrl: String = "",
+    val sourceArchive: String = "",
+    val sourceArchiveSha256: String = "",
+    val printedEdition: String = "",
+    val digitalRevision: String = "",
+    val corpusScope: String = "",
+    val copyrightNotice: String = "",
+    val rightsStatus: String = "UNVERIFIED"
 )
 
 @Entity(
@@ -98,6 +108,9 @@ interface AudioRecordingDao {
 
 @Dao
 interface BibleDao {
+    @Query("SELECT * FROM bible_translations ORDER BY displayName")
+    fun observeAvailableTranslations(): Flow<List<BibleTranslationEntity>>
+
     @Query("SELECT * FROM bible_translations WHERE rightsVerified = 1 ORDER BY displayName")
     fun observeLicensedTranslations(): Flow<List<BibleTranslationEntity>>
 
@@ -107,15 +120,18 @@ interface BibleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertVerses(verses: List<BibleVerseEntity>)
 
+    @Query("DELETE FROM bible_verses WHERE translationId = :translationId")
+    suspend fun deleteVersesForTranslation(translationId: String)
+
     @Transaction
     suspend fun installTranslation(translation: BibleTranslationEntity, verses: List<BibleVerseEntity>) {
-        require(translation.rightsVerified) { "Translation distribution rights must be verified before installation." }
         require(translation.licenseName.isNotBlank() && translation.licenseUrl.isNotBlank()) {
             "License name and license URL are required."
         }
         require(verses.isNotEmpty() && verses.all { it.translationId == translation.id }) {
             "The package must contain verses for the selected translation."
         }
+        deleteVersesForTranslation(translation.id)
         addTranslation(translation)
         insertVerses(verses)
     }
@@ -143,7 +159,7 @@ interface BibleDao {
         BibleVerseEntity::class,
         BibleVerseSearchEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class QalDatabase : RoomDatabase() {
@@ -159,7 +175,21 @@ abstract class QalDatabase : RoomDatabase() {
                 context.applicationContext,
                 QalDatabase::class.java,
                 "qal-studio.db"
-            ).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+        }
+
+        private val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN sourceUrl TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN sourceArchive TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN sourceArchiveSha256 TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN printedEdition TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN digitalRevision TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN corpusScope TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN copyrightNotice TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE bible_translations ADD COLUMN rightsStatus TEXT NOT NULL DEFAULT 'LEGACY_UNVERIFIED'")
+                db.execSQL("UPDATE bible_translations SET rightsVerified = 0, rightsStatus = 'LEGACY_UNVERIFIED'")
+            }
         }
     }
 }
