@@ -34,6 +34,23 @@ jobs:
           assert [b["order"] for b in books] == list(range(1,67))
           assert len({b["code"] for b in books}) == 66
           assert all(b.get("code") and b.get("name") and b.get("testament") in ("OT","NT") for b in books)
+          import re
+          kotlin=Path("app/src/main/java/com/qalstudio/app/data/local/BiblePackageImporter.kt").read_text(encoding="utf-8")
+          names=re.findall(r'"([^"]+)"\\.split\\("\\|"\\)\\.mapIndexed', kotlin)
+          groups=re.findall(r'CanonBook\\("([^"]+)"\\.split\\(" " \\)\\[i\\], name, i \\+ (\\d+), "(OT|NT)"\\)', kotlin)
+          if len(names) != 2 or len(groups) != 2:
+              raise SystemExit("Kotlin canonical registry could not be parsed for manifest parity check")
+          kotlin_books=[]
+          for name_list, (code_list, start, testament) in zip(names, groups):
+              code_items=code_list.split()
+              name_items=name_list.split("|")
+              if len(code_items) != len(name_items):
+                  raise SystemExit("Kotlin canonical code/name list length mismatch")
+              kotlin_books.extend({"code":code,"name":name,"order":int(start)+i,"testament":testament}
+                                  for i,(code,name) in enumerate(zip(code_items,name_items)))
+          if kotlin_books != books:
+              raise SystemExit("Kotlin canonical registry differs from docs/bible-canon-66.json")
+          print("PASS: Kotlin canonical registry exactly matches docs/bible-canon-66.json")
           print("PASS: standard Protestant canon = 39 OT + 27 NT = 66")
           PY
       - name: Package licensed Amharic New Testament subset
