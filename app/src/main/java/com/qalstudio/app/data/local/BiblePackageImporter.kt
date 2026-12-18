@@ -89,7 +89,7 @@ object BiblePackageImporter {
             // Package metadata is untrusted input and cannot assert its own rights status.
             rightsVerified = false,
             importedAt = System.currentTimeMillis(),
-            sourceUrl = meta.optString("licenseUrl"),
+            sourceUrl = meta.optString("sourceArchive", meta.optString("licenseUrl")),
             sourceArchive = meta.optString("sourceArchive"),
             sourceArchiveSha256 = archiveDigest.lowercase(),
             printedEdition = meta.optString("printedEdition"),
