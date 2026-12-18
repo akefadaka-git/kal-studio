@@ -22,8 +22,8 @@ class SermonDraftDaoTest {
             .build()
         try {
             val dao = db.sermonDao()
-            dao.saveIfNewer("draft-1", "Newest", "John 3", "New outline", 10L, 30L)
-            dao.saveIfNewer("draft-1", "Stale replay", "John 1", "Old outline", 10L, 20L)
+            dao.saveIfNewer(SermonDraftEntity("draft-1", "Newest", "John 3", "New outline", 10L, 30L))
+            dao.saveIfNewer(SermonDraftEntity("draft-1", "Stale replay", "John 1", "Old outline", 10L, 20L))
             val actual = dao.observeDrafts().first().single()
             assertEquals("Newest", actual.title)
             assertEquals("New outline", actual.outline)
@@ -41,8 +41,8 @@ class SermonDraftDaoTest {
             .build()
         try {
             val dao = db.sermonDao()
-            dao.saveIfNewer("draft-2", "Current", "John 3", "Current outline", 10L, 30L)
-            dao.saveIfNewer("draft-2", "Equal-time stale", "John 1", "Stale outline", 10L, 30L)
+            dao.saveIfNewer(SermonDraftEntity("draft-2", "Current", "John 3", "Current outline", 10L, 30L))
+            dao.saveIfNewer(SermonDraftEntity("draft-2", "Equal-time stale", "John 1", "Stale outline", 10L, 30L))
             val actual = dao.observeDrafts().first().single()
             assertEquals("Current", actual.title)
             assertEquals("Current outline", actual.outline)
