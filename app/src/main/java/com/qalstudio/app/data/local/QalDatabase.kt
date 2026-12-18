@@ -175,6 +175,9 @@ interface AudioRecordingDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(recording: AudioRecordingEntity)
+
+    @Query("DELETE FROM audio_recordings WHERE id = :id")
+    suspend fun delete(id: String)
 }
 
 @Dao
