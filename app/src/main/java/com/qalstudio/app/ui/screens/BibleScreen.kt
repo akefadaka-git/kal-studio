@@ -41,6 +41,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val database = remember { QalDatabase.get(context) }
     val dao = database.bibleDao()
+    val studyDao = database.bibleStudyDao()
     val translations by dao.observeAvailableTranslations().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
     var selectedTranslationId by remember { mutableStateOf<String?>(null) }
@@ -193,6 +194,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                     translationId = translationId,
                     english = english,
                     dao = dao,
+                    studyDao = studyDao,
                     modifier = Modifier.fillMaxWidth()
                 )
             }

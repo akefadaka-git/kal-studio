@@ -131,6 +131,14 @@ jobs:
       - name: Assemble debug APK
         id: assemble
         run: gradle --no-daemon assembleDebug
+      - name: Upload generated Room schema snapshots
+        if: steps.assemble.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-room-schemas
+          path: app/schemas/
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload debug APK immediately after successful build
         if: steps.assemble.outcome == 'success'
         uses: actions/upload-artifact@v4
