@@ -131,6 +131,9 @@ def package_rows_from_archive(archive, names, orders):
     rows.sort(key=lambda row: (row["bookOrder"], row["chapter"], row["verseNumber"]))
     return rows, found
 
+DISPLAY_NAME = "አዲስ ኪዳን — 1954 ዓ.ም."
+PRINTED_EDITION = "1962 እ.አ.አ."
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--manifest", default="docs/bible-canon-66.json")
@@ -148,13 +151,13 @@ def main():
     payload = {
       "canon": {"id": canon["canonId"], "totalBooks": 66, "oldTestamentBooks": 39, "newTestamentBooks": 27},
       "translation": {
-        "id": "AMH_1962_NT", "displayName": "አዲስ ኪዳን — 1962 ዓ.ም.", "languageCode": "am",
+        "id": "AMH_1962_NT", "displayName": DISPLAY_NAME, "languageCode": "am",
         "publisher": "United Bible Societies", "licenseName": "Non-commercial use with required copyright statement",
         "licenseUrl": "https://ebible.org/amh/copyright.htm", "rightsVerified": False,
         "rightsStatus": "NOT_INDEPENDENTLY_VERIFIED", "scope": "New Testament only", "canonicalBookCount": 66,
         "copyrightNotice": "The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!",
         "sourceArchive": "https://ebible.org/Scriptures/amh_usfm.zip", "sourceArchiveSha256": digest,
-        "printedEdition": "1962 G.C.", "digitalRevision": "2003"
+        "printedEdition": PRINTED_EDITION, "digitalRevision": "2003"
       },
       "verses": rows
     }
