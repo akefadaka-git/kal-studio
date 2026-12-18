@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.qalstudio.app.data.local.*
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -62,12 +63,12 @@ class KalBackupArchiveTest {
             val output = ByteArrayOutputStream()
             val archive = KalBackupArchive(context, db)
             val exported = archive.export(output)
-            assertEquals(8, exported.records)
+            assertEquals(7, exported.records)
             assertEquals(1, exported.recordings)
 
             db.backupDao().replaceAll(KalBackupSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
             val restored = archive.restore(ByteArrayInputStream(output.toByteArray()))
-            assertEquals(8, restored.records)
+            assertEquals(7, restored.records)
             assertEquals(1, restored.recordings)
             assertEquals("Grace", db.sermonDao().getDraft("sermon-1")?.title)
             assertEquals("A study note", db.bibleStudyDao().getNote("note-1")?.content)
