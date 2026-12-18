@@ -48,6 +48,27 @@ class RecordingRecoveryGateTest {
     }
 
     @Test
+    fun staleScanDoesNotPublishInactiveState() {
+        val gate = RecordingRecoveryGate()
+        val scan = gate.beginRecovery()!!
+        gate.recordingStarted()
+        var published = false
+        assertFalse(gate.finishRecovery(scan) { published = true })
+        assertFalse(published)
+    }
+
+    @Test
+    fun inactivePublicationCompletesBeforeAConcurrentStartCanWin() {
+        val gate = RecordingRecoveryGate()
+        val scan = gate.beginRecovery()!!
+        var published = false
+        assertTrue(gate.finishRecovery(scan) { published = true })
+        assertTrue(published)
+        gate.recordingStarted()
+        assertTrue(gate.isRecordingActive())
+    }
+
+    @Test
     fun aNewScanCanRunAfterRecordingLifecycleChanges() {
         val gate = RecordingRecoveryGate()
         val stale = gate.beginRecovery()!!
