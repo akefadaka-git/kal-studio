@@ -67,6 +67,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     var status by remember { mutableStateOf("") }
     var templateMenu by remember { mutableStateOf(false) }
     var deliveryMode by remember { mutableStateOf(false) }
+    var allowedMinutesInput by remember { mutableStateOf("40") }
 
     val currentDraft = rememberUpdatedState(
         if (plan.title.isNotBlank()) {
@@ -197,8 +198,9 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 Text(if (english) "DELIVERY TIME PLAN" else "የስብከት ጊዜ ዕቅድ", style = MaterialTheme.typography.titleMedium)
                 Text(if (english) "Allowed preaching time (minutes)" else "የተፈቀደ የስብከት ጊዜ (ደቂቃ)")
                 OutlinedTextField(
-                    value = plan.allowedMinutes.toString(),
+                    value = allowedMinutesInput,
                     onValueChange = { raw ->
+                        allowedMinutesInput = raw
                         raw.toIntOrNull()?.takeIf { it in 1..240 }?.let { allowed ->
                             val nextTarget = SermonTemplateCatalog.recommendedMinutes(allowed)
                             val weights = plan.sections.map { it.minutes.coerceAtLeast(1) }
@@ -274,6 +276,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                     mainPassage = draft.passage,
                     speakerNotes = draft.outline
                 )
+                allowedMinutesInput = plan.allowedMinutes.toString()
                 status = ""
             }) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -293,6 +296,23 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
 
 @Composable
 private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: () -> Unit) {
+    var timerRunning by remember(plan.title, plan.targetMinutes) { mutableStateOf(false) }
+    var remainingSeconds by remember(plan.title, plan.targetMinutes) { mutableStateOf(plan.targetMinutes * 60) }
+    LaunchedEffect(timerRunning, remainingSeconds) {
+        if (timerRunning && remainingSeconds > 0) {
+            delay(1000)
+            remainingSeconds -= 1
+        } else if (remainingSeconds == 0) {
+            timerRunning = false
+        }
+    }
+    val elapsedSeconds = plan.targetMinutes * 60 - remainingSeconds
+    val elapsedMinutes = elapsedSeconds / 60
+    var cumulativeMinutes = 0
+    val currentSectionIndex = plan.sections.indexOfFirst { section ->
+        cumulativeMinutes += section.minutes
+        elapsedMinutes < cumulativeMinutes
+    }
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -305,6 +325,27 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (english) "TIME TARGET" else "የጊዜ ግብ", style = MaterialTheme.typography.labelLarge)
                 Text("${plan.targetMinutes} / ${plan.allowedMinutes} min", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    "${String.format("%02d:%02d", remainingSeconds / 60, remainingSeconds % 60)}",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = if (remainingSeconds == 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { timerRunning = !timerRunning }, enabled = remainingSeconds > 0) {
+                        Text(if (timerRunning) { if (english) "Pause timer" else "አቁም" } else { if (english) "Start timer" else "ጀምር" })
+                    }
+                    OutlinedButton(onClick = { timerRunning = false; remainingSeconds = plan.targetMinutes * 60 }) {
+                        Text(if (english) "Reset" else "እንደገና ጀምር")
+                    }
+                }
+                if (currentSectionIndex >= 0) {
+                    Text(
+                        (if (english) "Current section: " else "አሁን ያለው ክፍል፦ ") + plan.sections[currentSectionIndex].heading,
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                } else if (remainingSeconds == 0) {
+                    Text(if (english) "Target time reached. Conclude the message." else "የታለመው ጊዜ ደርሷል። ስብከቱን ይደምድሙ።", color = MaterialTheme.colorScheme.error)
+                }
                 Text(
                     if (english) "Aim for ${plan.targetMinutes} minutes; keep ${(plan.allowedMinutes - plan.targetMinutes).coerceAtLeast(0)} minutes as a buffer. The target is a guide, not a reason to rush Scripture or omit essential explanation."
                     else "${plan.targetMinutes} ደቂቃ ያነጣጥሩ፤ ${(plan.allowedMinutes - plan.targetMinutes).coerceAtLeast(0)} ደቂቃ ተጨማሪ ጊዜ ይተዉ። ይህ መመሪያ ነው፤ ቃሉን በችኮላ ለማቅረብ ወይም አስፈላጊ ማብራሪያን ለመተው ምክንያት አይደለም።",
