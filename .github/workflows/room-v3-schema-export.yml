@@ -94,7 +94,7 @@ jobs:
           print(json.dumps(metadata, indent=2))
           PY
           cat room-v3-schema-artifact/SHA256SUMS
-          sha256sum --check room-v3-schema-artifact/SHA256SUMS
+          (cd room-v3-schema-artifact && sha256sum --check SHA256SUMS)
 
       - name: Retain current v3 schema and provenance
         uses: actions/upload-artifact@v4
