@@ -36,7 +36,7 @@ class QalDatabaseMigration23Test {
                     "AMH_1962_NT", "Amharic New Testament", "am", "United Bible Societies",
                     "Non-commercial use", "https://example.test/license", 1, 1700000000L,
                     "https://example.test/source", "amh_usfm.zip", "a".repeat(64),
-                    "1962 G.C.", "2003", "New Testament only", "Required copyright notice",
+                    "1962 እ.አ.አ.", "2003", "New Testament only", "Required copyright notice",
                     "VERIFIED"
                 )
             )
@@ -92,7 +92,7 @@ class QalDatabaseMigration23Test {
                 assertEquals("https://example.test/source", cursor.getString(7))
                 assertEquals("amh_usfm.zip", cursor.getString(8))
                 assertEquals("a".repeat(64), cursor.getString(9))
-                assertEquals("1962 G.C.", cursor.getString(10))
+                assertEquals("1962 እ.አ.አ.", cursor.getString(10))
                 assertEquals("2003", cursor.getString(11))
                 assertEquals("New Testament only", cursor.getString(12))
                 assertEquals("Required copyright notice", cursor.getString(13))
