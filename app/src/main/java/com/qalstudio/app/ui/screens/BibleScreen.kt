@@ -123,9 +123,12 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (english) "SOURCE & COPYRIGHT" else "ምንጭና የቅጂ መብት", style = MaterialTheme.typography.labelLarge)
                         Text("Rights status: ${selectedEdition.rightsStatus}. Package metadata is not accepted as proof of distribution rights.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        if (selectedEdition.publisher.isNotBlank()) Text("Publisher: ${selectedEdition.publisher}")
                         if (selectedEdition.printedEdition.isNotBlank()) Text("Printed edition: ${selectedEdition.printedEdition}")
                         if (selectedEdition.digitalRevision.isNotBlank()) Text("Digital revision: ${selectedEdition.digitalRevision}")
                         if (selectedEdition.corpusScope.isNotBlank()) Text("Corpus: ${selectedEdition.corpusScope}")
+                        if (selectedEdition.sourceArchive.isNotBlank()) Text("Source archive: ${selectedEdition.sourceArchive}", style = MaterialTheme.typography.bodySmall)
+                        if (selectedEdition.licenseUrl.isNotBlank()) Text("Rights statement: ${selectedEdition.licenseUrl}", style = MaterialTheme.typography.bodySmall)
                         if (selectedEdition.sourceArchiveSha256.isNotBlank()) Text("Source archive SHA-256: ${selectedEdition.sourceArchiveSha256}", style = MaterialTheme.typography.bodySmall)
                         if (selectedEdition.copyrightNotice.isNotBlank()) Text(selectedEdition.copyrightNotice, style = MaterialTheme.typography.bodySmall)
                     }
