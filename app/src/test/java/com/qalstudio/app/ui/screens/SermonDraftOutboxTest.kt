@@ -1,85 +1,150 @@
 package com.qalstudio.app.ui.screens
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import com.qalstudio.app.data.local.SermonDao
 import com.qalstudio.app.data.local.SermonDraftEntity
+import com.qalstudio.app.data.local.QalDatabase
 import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class SermonDraftOutboxTest {
-    @Test
-    fun editIsDurableAndReadableBeforeDatabaseWorkerRuns() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val draft = SermonDraftEntity(
-            id = "draft-crash-window",
-            title = "Grace",
-            passage = "Ephesians 2:8",
-            outline = "Saved on each edit",
-            createdAt = 100L,
-            updatedAt = 200L
-        )
+    private fun context(): Context =
+        ApplicationProvider.getApplicationContext<Context>()
 
-        assertTrue(SermonDraftWriter.persistOutbox(context, draft))
-
-        // No queue worker or Room write is involved in this assertion: the
-        // synchronous fsynced file alone is sufficient to recover the latest edit.
-        assertEquals(listOf(draft), SermonDraftWriter.pendingOutbox(context))
-        assertTrue(File(context.filesDir, "sermon-draft-outbox/draft-crash-window.json").exists())
+    private class MemorySermonDao(
+        var stored: SermonDraftEntity? = null,
+        private val rejectWrites: Boolean = false
+    ) : SermonDao {
+        override fun observeDrafts(): Flow<List<SermonDraftEntity>> = emptyFlow()
+        override suspend fun getDraft(id: String): SermonDraftEntity? = stored?.takeIf { it.id == id }
+        override suspend fun replaceDraft(draft: SermonDraftEntity) {
+            if (!rejectWrites) stored = draft
+        }
+        override suspend fun saveIfNewer(draft: SermonDraftEntity) {
+            val existing = getDraft(draft.id)
+            if (!rejectWrites && (existing == null || draft.updatedAt > existing.updatedAt)) stored = draft
+        }
+        override suspend fun delete(id: String) {
+            if (stored?.id == id) stored = null
+        }
     }
 
     @Test
-    fun atomicOutboxReplacementReturnsOnlyTheNewestSnapshot() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val first = SermonDraftEntity("same-draft", "First", "", "old", 1L, 10L)
-        val latest = first.copy(title = "Latest", outline = "new text", updatedAt = 11L)
+    fun enqueueIsNonBlockingAndAcknowledgesOnlyAfterRoomAndOutboxCommit() = runBlocking {
+        val context = context()
+        val id = "async-ack-${System.nanoTime()}"
+        val draft = SermonDraftEntity(id, "Async", "John 1:1", "outline", 1L, 10L)
+        var acknowledged: Boolean? = null
 
-        assertTrue(SermonDraftWriter.persistOutbox(context, first))
-        assertTrue(SermonDraftWriter.persistOutbox(context, latest))
+        assertTrue(SermonDraftWriter.enqueue(context, draft) { acknowledged = it })
+        // The UI-facing call returns before the main-thread acknowledgement.
+        assertNull(acknowledged)
+        SermonDraftWriter.awaitIdle()
+        shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(listOf(latest), SermonDraftWriter.pendingOutbox(context))
+        assertEquals(true, acknowledged)
+        assertEquals(draft, QalDatabase.get(context).sermonDao().getDraft(id))
     }
 
     @Test
-    fun processingOlderRoomWriteCannotDeleteNewerOutboxSnapshot() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val older = SermonDraftEntity(
-            id = "same-draft-race",
-            title = "Older title",
-            passage = "Matthew 1:1",
-            outline = "older body",
-            createdAt = 1L,
-            updatedAt = 10L
-        )
-        val newer = older.copy(
-            title = "Newest title",
-            outline = "newest body",
-            updatedAt = 11L
-        )
+    fun outboxFsyncAndRoomWriteRunOnIoDispatcherAndAcknowledgeOnlyAfterExactPersistence() = runBlocking {
+        val context = context()
+        val draft = SermonDraftEntity("io-save", "Grace", "Ephesians 2:8", "outline", 1L, 10L)
+        val dao = MemorySermonDao()
 
-        assertTrue(SermonDraftWriter.persistOutbox(context, older))
-        assertTrue(SermonDraftWriter.persistOutbox(context, newer))
+        val result = withContext(Dispatchers.IO) {
+            SermonDraftWriter.processDraft(context, draft, dao)
+        }
 
-        // Simulate the Room worker finishing its earlier write after a newer
-        // edit has already atomically replaced the outbox file.
-        assertFalse(SermonDraftWriter.removeOutboxIfUnchanged(context, older))
-        assertEquals(listOf(newer), SermonDraftWriter.pendingOutbox(context))
-
-        // The matching latest Room write may safely clear its own snapshot.
-        assertTrue(SermonDraftWriter.removeOutboxIfUnchanged(context, newer))
+        assertTrue(result)
+        assertEquals(draft, dao.stored)
         assertTrue(SermonDraftWriter.pendingOutbox(context).isEmpty())
     }
 
     @Test
-    fun invalidOutboxFileIsIgnoredWithoutHidingValidDrafts() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
+    fun clockRollbackAndEqualTimestampAreAdvancedPastExistingRoomVersion() = runBlocking {
+        val context = context()
+        val existing = SermonDraftEntity("clock-rollback", "Old", "", "old", 1L, 5_000L)
+        val incoming = existing.copy(title = "Latest edit", outline = "latest", updatedAt = 100L)
+        val dao = MemorySermonDao(stored = existing)
+
+        assertTrue(withContext(Dispatchers.IO) {
+            SermonDraftWriter.processDraft(context, incoming, dao)
+        })
+
+        val saved = dao.stored!!
+        assertEquals("Latest edit", saved.title)
+        assertEquals(5_001L, saved.updatedAt)
+        assertTrue(SermonDraftWriter.pendingOutbox(context).isEmpty())
+    }
+
+    @Test
+    fun equalTimestampWithDifferentContentDoesNotLoseTheIncomingEdit() = runBlocking {
+        val context = context()
+        val existing = SermonDraftEntity("same-time", "Room copy", "", "room", 1L, 77L)
+        val incoming = existing.copy(title = "User edit", outline = "new", updatedAt = 77L)
+        val dao = MemorySermonDao(stored = existing)
+
+        assertTrue(withContext(Dispatchers.IO) {
+            SermonDraftWriter.processDraft(context, incoming, dao)
+        })
+
+        assertEquals("User edit", dao.stored?.title)
+        assertEquals(78L, dao.stored?.updatedAt)
+    }
+
+    @Test
+    fun failedOrSkippedRoomWriteRetainsTheDurableOutboxCopy() = runBlocking {
+        val context = context()
+        val existing = SermonDraftEntity("room-conflict", "Existing", "", "old", 1L, 500L)
+        val incoming = existing.copy(title = "Pending edit", outline = "must survive", updatedAt = 100L)
+        val dao = MemorySermonDao(stored = existing, rejectWrites = true)
+
+        assertFalse(withContext(Dispatchers.IO) {
+            SermonDraftWriter.processDraft(context, incoming, dao)
+        })
+
+        val pending = SermonDraftWriter.pendingOutbox(context)
+        assertEquals(1, pending.size)
+        assertEquals("Pending edit", pending.single().title)
+        assertEquals(501L, pending.single().updatedAt)
+    }
+
+    @Test
+    fun outboxRemovalRequiresTheExactSnapshotToRemainCurrent() {
+        val context = context()
+        val older = SermonDraftEntity("outbox-race", "Older", "", "old", 1L, 10L)
+        val latest = older.copy(title = "Latest", outline = "latest", updatedAt = 11L)
+
+        assertTrue(SermonDraftWriter.persistOutbox(context, older))
+        assertTrue(SermonDraftWriter.persistOutbox(context, latest))
+
+        assertFalse(SermonDraftWriter.removeOutboxIfUnchanged(context, older))
+        assertEquals(listOf(latest), SermonDraftWriter.pendingOutbox(context))
+        assertTrue(SermonDraftWriter.removeOutboxIfUnchanged(context, latest))
+        assertTrue(SermonDraftWriter.pendingOutbox(context).isEmpty())
+    }
+
+    @Test
+    fun corruptOutboxFileDoesNotHideValidRecoverySnapshots() {
+        val context = context()
         val valid = SermonDraftEntity("valid-draft", "Valid", "", "body", 1L, 2L)
         assertTrue(SermonDraftWriter.persistOutbox(context, valid))
         val corrupt = File(context.filesDir, "sermon-draft-outbox/corrupt.json")
@@ -87,6 +152,5 @@ class SermonDraftOutboxTest {
         corrupt.writeText("{not-json")
 
         assertEquals(listOf(valid), SermonDraftWriter.pendingOutbox(context))
-        assertFalse(SermonDraftWriter.pendingOutbox(context).any { it.id == "corrupt" })
     }
 }
