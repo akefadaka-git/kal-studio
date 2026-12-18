@@ -51,7 +51,7 @@ fun HomeScreen(
     ) {
         Spacer(Modifier.height(4.dp))
         Text(
-            if (english) "Welcome to QAL Studio" else "ወደ ቃል ስቱዲዮ እንኳን በደህና መጡ",
+            if (english) "Welcome to Kal Studio" else "ወደ ቃል ስቱዲዮ እንኳን በደህና መጡ",
             style = MaterialTheme.typography.headlineSmall
         )
         Text(
