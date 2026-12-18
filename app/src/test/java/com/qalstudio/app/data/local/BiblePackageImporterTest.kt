@@ -3,7 +3,9 @@ package com.qalstudio.app.data.local
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,7 +15,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [35])
 class BiblePackageImporterTest {
     @Test
-    fun importsVerseBridgeEndNumberIntoRoom() {
+    fun importsVerseBridgeEndNumberIntoRoom() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, QalDatabase::class.java)
             .allowMainThreadQueries()
@@ -45,9 +47,38 @@ class BiblePackageImporterTest {
             """.trimIndent()
             val imported = BiblePackageImporter.install(json.byteInputStream(), db.bibleDao())
             assertEquals(1, imported)
-            val stored = kotlinx.coroutines.runBlocking { db.bibleDao().getVersesForTranslation("TEST_NT").single() }
+            val stored = db.bibleDao().getVersesForTranslation("TEST_NT").single()
             assertEquals(1, stored.verseNumber)
             assertEquals(3, stored.verseEndNumber)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun bundledAmharicNewTestamentImportsAllExpectedBooksAndVersesAndCanBeRetried() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, QalDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val firstImport = context.assets.open("bibles/amh_1962_nt.json").use {
+                BiblePackageImporter.install(it, db.bibleDao())
+            }
+            assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, firstImport)
+            val verses = db.bibleDao().getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+            assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, verses.size)
+            assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS, verses.map { it.bookCode }.toSet().size)
+            assertTrue(verses.all { it.text.isNotBlank() })
+            val translation = db.bibleDao().getTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+            assertEquals(true, translation?.rightsVerified)
+            assertEquals("PUBLISHED_NON_COMMERCIAL_PERMISSION", translation?.rightsStatus)
+
+            val secondImport = context.assets.open("bibles/amh_1962_nt.json").use {
+                BiblePackageImporter.install(it, db.bibleDao())
+            }
+            assertEquals(firstImport, secondImport)
+            assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, db.bibleDao().getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID).size)
         } finally {
             db.close()
         }

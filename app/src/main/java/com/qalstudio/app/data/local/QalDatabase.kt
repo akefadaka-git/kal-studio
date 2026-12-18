@@ -129,6 +129,9 @@ interface BibleDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun addTranslation(translation: BibleTranslationEntity)
 
+    @Query("SELECT * FROM bible_translations WHERE id = :translationId LIMIT 1")
+    suspend fun getTranslation(translationId: String): BibleTranslationEntity?
+
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertVerses(verses: List<BibleVerseEntity>)
 

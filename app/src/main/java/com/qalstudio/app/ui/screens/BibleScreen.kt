@@ -47,6 +47,49 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     var query by remember { mutableStateOf("") }
     var results by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
     var status by remember { mutableStateOf("") }
+    var bundledImportRunning by remember { mutableStateOf(false) }
+    var bundledImportFailed by remember { mutableStateOf(false) }
+
+    suspend fun installBundledEdition() {
+        bundledImportRunning = true
+        bundledImportFailed = false
+        status = if (english) "Installing the bundled Amharic New Testament…" else "የተካተተው የአማርኛ አዲስ ኪዳን በመጫን ላይ…"
+        try {
+            withContext(Dispatchers.IO) {
+                context.assets.open("bibles/amh_1962_nt.json").use { stream ->
+                    BiblePackageImporter.install(stream, dao)
+                }
+                val stored = dao.getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+                val bookCount = stored.map { it.bookCode }.toSet().size
+                check(stored.size == BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES) {
+                    "Database verification failed: expected ${BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES} verses, found ${stored.size}."
+                }
+                check(bookCount == BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS) {
+                    "Database verification failed: expected 27 New Testament books, found $bookCount."
+                }
+                check(dao.getTranslation(BiblePackageImporter.AMH_1962_NT_ID) != null) {
+                    "Database verification failed: translation metadata was not saved."
+                }
+            }
+            status = if (english) "Amharic New Testament installed and verified: 27 books, 7,369 verses." else "የአማርኛ አዲስ ኪዳን ተጭኖ ተረጋግጧል፦ 27 መጻሕፍት፣ 7,369 ጥቅሶች።"
+        } catch (error: Exception) {
+            bundledImportFailed = true
+            status = if (english) "Automatic Bible installation failed: ${error.message ?: error.javaClass.simpleName}" else "ራስ-ሰር የመጽሐፍ ቅዱስ ጭነት አልተሳካም፦ ${error.message ?: error.javaClass.simpleName}"
+            android.util.Log.e("QAL_BIBLE", "Bundled AMH_1962_NT installation or database verification failed.", error)
+        } finally {
+            bundledImportRunning = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val needsInstall = withContext(Dispatchers.IO) {
+            val verses = dao.getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+            verses.size != BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES ||
+                verses.map { it.bookCode }.toSet().size != BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS ||
+                dao.getTranslation(BiblePackageImporter.AMH_1962_NT_ID) == null
+        }
+        if (needsInstall) installBundledEdition()
+    }
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -99,6 +142,12 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
             Card {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(if (english) "No Bible editions installed yet." else "እስካሁን ምንም የመጽሐፍ ቅዱስ ትርጉም አልተጫነም።", style = MaterialTheme.typography.titleMedium)
+                    Text(status.ifBlank { if (english) "Preparing the bundled Amharic New Testament…" else "የተካተተው የአማርኛ አዲስ ኪዳን በመዘጋጀት ላይ…" }, color = if (bundledImportFailed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.secondary)
+                    if (bundledImportFailed) {
+                        Button(enabled = !bundledImportRunning, onClick = { scope.launch { installBundledEdition() } }) {
+                            Text(if (english) "Retry installation" else "እንደገና ለመጫን ሞክር")
+                        }
+                    }
                     Text(
                         if (english) "QAL Studio follows the standard 66-book Protestant canon. The available AMH_1962 package is only the New Testament, not a complete Bible." else "QAL Studio መደበኛውን 66 መጻሕፍት ያለውን የፕሮቴስታንት ቀኖና ይከተላል። ያለው AMH_1962 ጥቅል አዲስ ኪዳንን ብቻ ይዟል፤ ሙሉ መጽሐፍ ቅዱስ አይደለም።",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
