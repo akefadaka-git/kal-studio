@@ -180,7 +180,7 @@ internal object SermonDraftWriter {
             return
         }
         try {
-            QalDatabase.get(context).sermonDao().save(draft)
+            QalDatabase.get(context).sermonDao().saveIfNewer(\n                draft.id, draft.title, draft.passage, draft.outline, draft.createdAt, draft.updatedAt\n            )
             if (!preferences.edit().remove(draft.id).commit()) {
                 android.util.Log.w("QAL_SERMON", "Draft saved; stale outbox entry will be replayed: ${draft.id}")
             }
