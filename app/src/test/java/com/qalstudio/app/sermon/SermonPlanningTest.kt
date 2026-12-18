@@ -35,6 +35,17 @@ class SermonPlanningTest {
     }
 
     @Test
+    fun generatedBlankPointHeadingsFollowSelectedLanguageButPreserveUserEdits() {
+        val blank = SermonTemplateCatalog.createBlankPlan(40)
+        val first = blank.sections.first()
+        assertEquals("Main point 1", SermonTemplateCatalog.displaySectionHeading(first, true))
+        assertEquals("ዋና ነጥብ 1", SermonTemplateCatalog.displaySectionHeading(first, false))
+        assertEquals("Main point 2", SermonTemplateCatalog.displaySectionHeading(blank.sections[1], true))
+        assertEquals("ዋና ነጥብ 2", SermonTemplateCatalog.displaySectionHeading(blank.sections[1], false))
+        assertEquals("My own heading", SermonTemplateCatalog.displaySectionHeading(first.copy(heading = "My own heading"), false))
+    }
+
+    @Test
     fun allocationsAlwaysSumToRequestedTarget() {
         listOf(1, 7, 15, 32, 34, 36, 60, 90, 120).forEach { target ->
             val allocation = SermonTemplateCatalog.allocateMinutes(target, listOf(10, 20, 30, 25, 15))
