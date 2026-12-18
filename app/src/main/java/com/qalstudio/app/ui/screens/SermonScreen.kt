@@ -98,10 +98,16 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             createdAt = drafts.firstOrNull { it.id == draftId }?.createdAt ?: now,
             updatedAt = now
         )
-        if (!SermonDraftWriter.enqueue(context, draft)) {
-            status = if (english) "Draft could not be queued. Keep this screen open and retry." else "ረቂቁ ሊቀመጥ አልቻለም። እንደገና ይሞክሩ።"
+        if (!SermonDraftWriter.enqueue(context, draft) { saved ->
+                status = if (saved) {
+                    if (english) "Saved on this device." else "በዚህ መሣሪያ ላይ ተቀምጧል።"
+                } else {
+                    if (english) "Save failed; the recovery copy was retained when possible. Retry." else "ማስቀመጥ አልተሳካም፤ የመመለሻ ቅጂው ከተቻለ ተጠብቋል። እንደገና ይሞክሩ።"
+                }
+            }) {
+            status = if (english) "Draft could not be queued. Keep this screen open and retry." else "ረቂቁ ወደ ማስቀመጫ ዝርዝር ሊጨመር አልቻለም።"
         } else {
-            status = if (english) "Saved on this device." else "በዚህ መሣሪያ ላይ ተቀምጧል።"
+            status = if (english) "Saving on this device…" else "በዚህ መሣሪያ ላይ በማስቀመጥ ላይ…"
         }
     }
 
@@ -109,10 +115,16 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
         val draft = currentDraft.value
         if (draft == null) {
             status = if (english) "Add a sermon title first." else "እባክዎ የስብከት ርዕስ ያስገቡ።"
-        } else if (!SermonDraftWriter.enqueue(context, draft)) {
-            status = if (english) "Draft could not be queued. Retry." else "ረቂቁ ሊቀመጥ አልቻለም።"
+        } else if (!SermonDraftWriter.enqueue(context, draft) { saved ->
+                status = if (saved) {
+                    if (english) "Saved on this device." else "በዚህ መሣሪያ ላይ ተቀምጧል።"
+                } else {
+                    if (english) "Save failed; the recovery copy was retained when possible. Retry." else "ማስቀመጥ አልተሳካም፤ የመመለሻ ቅጂው ከተቻለ ተጠብቋል። እንደገና ይሞክሩ።"
+                }
+            }) {
+            status = if (english) "Draft could not be queued. Retry." else "ረቂቁ ወደ ማስቀመጫ ዝርዝር ሊጨመር አልቻለም።"
         } else {
-            status = if (english) "Saved on this device." else "በዚህ መሣሪያ ላይ ተቀምጧል።"
+            status = if (english) "Saving on this device…" else "በዚህ መሣሪያ ላይ በማስቀመጥ ላይ…"
         }
     }
 
