@@ -36,8 +36,11 @@ jobs:
           assert all(b.get("code") and b.get("name") and b.get("testament") in ("OT","NT") for b in books)
           import re
           kotlin=Path("app/src/main/java/com/qalstudio/app/data/local/BiblePackageImporter.kt").read_text(encoding="utf-8")
-          names=re.findall(r'"([^"]+)"\.split\("\|"\)\.mapIndexed', kotlin)
-          groups=re.findall(r'CanonBook\("([^"]+)"\.split\(" "\)\[i\], name, i \+ (\d+), "(OT|NT)"\)', kotlin)
+          names=re.findall(r'"([^"]+)"\.split\("\\|"\)\.mapIndexed', kotlin)
+          groups=re.findall(r'CanonBook\("([^"]+)"\.split\(" " \)\[i\], name, i \+ (\d+), "(OT|NT)"\)', kotlin)
+          if len(names) != 2 or len(groups) != 2:
+              # Match the canonical registry declaration used by the app.
+              groups=re.findall(r'CanonBook\("([^"]+)"\.split\(" "\)\[i\], name, i \+ (\d+), "(OT|NT)"\)', kotlin)
           if len(names) != 2 or len(groups) != 2:
               raise SystemExit("Kotlin canonical registry could not be parsed for manifest parity check")
           kotlin_books=[]
@@ -53,9 +56,12 @@ jobs:
           print("PASS: Kotlin canonical registry exactly matches docs/bible-canon-66.json")
           print("PASS: standard Protestant canon = 39 OT + 27 NT = 66")
           PY
-      - name: Package licensed Amharic New Testament subset
+      - name: Download and verify pinned Amharic source archive
         run: |
           curl --fail --location --retry 3 --retry-delay 2 https://ebible.org/Scriptures/amh_usfm.zip --output "$RUNNER_TEMP/amh_usfm.zip"
+          echo "98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c  $RUNNER_TEMP/amh_usfm.zip" | sha256sum --check -
+      - name: Package licensed Amharic New Testament subset
+        run: |
           python3 scripts/package_amh_1962.py --manifest docs/bible-canon-66.json --zip "$RUNNER_TEMP/amh_usfm.zip" --output app/src/main/assets/bibles/amh_1962_nt.json
       - name: Upload canon manifest and Amharic NT subset
         uses: actions/upload-artifact@v4
@@ -90,7 +96,8 @@ jobs:
           assert len({v["bookCode"] for v in data["verses"]}) == 27
           assert len(data["verses"]) > 0
           assert data["translation"]["copyrightNotice"].strip()
-          print(f"PASS: {p} packaged source contains 27 NT books and {len(data['verses'])} verses")
+          assert data["translation"]["sourceArchiveSha256"] == "98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c"
+          print(f"PASS: {p} contains 27 NT books and {len(data['verses'])} verses; source archive digest matches pin")
           PY
       - uses: actions/setup-java@v4
         with:
@@ -135,18 +142,14 @@ jobs:
         run: |
           python3 - <<'PY'
           import glob
-          import sys
           import xml.etree.ElementTree as ET
-
           files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml"))
           if not files:
               raise SystemExit("FAIL: no JUnit XML reports found for :app:testDebugUnitTest")
           totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
           for path in files:
               root = ET.parse(path).getroot()
-              suites = [root] if root.tag.endswith("testsuite") else [
-                  node for node in root.iter() if node.tag.endswith("testsuite")
-              ]
+              suites = [root] if root.tag.endswith("testsuite") else [node for node in root.iter() if node.tag.endswith("testsuite")]
               for suite in suites:
                   for key in totals:
                       totals[key] += int(suite.attrib.get(key, "0"))
