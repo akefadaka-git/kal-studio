@@ -88,7 +88,7 @@ class KalBackupDeviceAcceptanceTest {
             assertTrue(File(restoredAudio.filePath).readBytes().contentEquals(byteArrayOf(3, 1, 4, 1, 5, 9)))
             assertTrue(restoredAudio.filePath != sourceAudio.absolutePath)
         } finally {
-            passphrase.fill('\\u0000')
+            passphrase.fill('\u0000')
             db.close()
             directory.listFiles()?.forEach { it.delete() }
         }
