@@ -241,7 +241,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
         plan.sections.forEachIndexed { index, section ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${index + 1}. ${section.heading} · ${section.minutes} min", style = MaterialTheme.typography.titleSmall)
+                    Text("${index + 1}. ${section.heading} · ${section.minutes} ${if (english) "min" else "ደቂቃ"}", style = MaterialTheme.typography.titleSmall)
                     SermonField(section.heading, { value -> persistPlan(plan.updateSection(index) { copy(heading = value) }) }, if (english) "Section heading" else "የክፍሉ ርዕስ")
                     SermonField(section.purpose, { value -> persistPlan(plan.updateSection(index) { copy(purpose = value) }) }, if (english) "Section purpose" else "የክፍሉ ዓላማ", minLines = 2)
                     ScriptureReferenceField(section.mainReference, { value -> persistPlan(plan.updateSection(index) { copy(mainReference = value, mainVerseText = "") }) }, if (english) "Main Scripture reference" else "ዋና የመጽሐፍ ቅዱስ ማጣቀሻ", english, bibleDao, licensedTranslations) { text -> persistPlan(plan.updateSection(index) { copy(mainVerseText = text) }) }
@@ -288,7 +288,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                     Text(draft.passage, color = MaterialTheme.colorScheme.secondary)
                     val savedPlan = SermonPlanCodec.decodeOrNull(draft.outline)
                     if (savedPlan != null) Text(
-                        "${savedPlan.targetMinutes} min · ${if (savedPlan.templateId == "blank") "Blank sermon" else SermonTemplateCatalog.find(savedPlan.templateId).nameEn}",
+                        "${savedPlan.targetMinutes} ${if (english) "min" else "ደቂቃ"} · ${if (savedPlan.templateId == "blank") { if (english) "Blank sermon" else "ባዶ ስብከት" } else { if (english) SermonTemplateCatalog.find(savedPlan.templateId).nameEn else SermonTemplateCatalog.find(savedPlan.templateId).nameAm }}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -329,7 +329,7 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (english) "TIME TARGET" else "የጊዜ ግብ", style = MaterialTheme.typography.labelLarge)
-                Text("${plan.targetMinutes} / ${plan.allowedMinutes} min", style = MaterialTheme.typography.headlineMedium)
+                Text("${plan.targetMinutes} / ${plan.allowedMinutes} ${if (english) "min" else "ደቂቃ"}", style = MaterialTheme.typography.headlineMedium)
                 Text(
                     "${String.format("%02d:%02d", remainingSeconds / 60, remainingSeconds % 60)}",
                     style = MaterialTheme.typography.displaySmall,
@@ -375,7 +375,7 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${index + 1}. ${section.heading}", style = MaterialTheme.typography.titleMedium)
-                    Text("${section.minutes} min", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+                    Text("${section.minutes} ${if (english) "min" else "ደቂቃ"}", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
                     if (section.purpose.isNotBlank()) Text(section.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (section.mainReference.isNotBlank()) Text(section.mainReference, style = MaterialTheme.typography.titleSmall)
                     if (section.mainVerseText.isNotBlank()) Text(section.mainVerseText, style = MaterialTheme.typography.bodyMedium)
