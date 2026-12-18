@@ -1,11 +1,14 @@
 # Amharic NT source provenance
 
-- Source: https://ebible.org/Scriptures/amh_usfm.zip
+- Source archive: https://ebible.org/Scriptures/amh_usfm.zip
 - Rights statement: https://ebible.org/amh/copyright.htm
 - Corpus scope: Amharic New Testament only.
 - Printed edition: United Bible Societies, 1962 G.C.
 - Digital revision: 2003.
-- The packager computes and stores the downloaded archive's SHA-256 in the generated translation metadata.
-- The Android importer treats that digest as provenance only. Package-supplied metadata is never accepted as proof of distribution rights; imported editions remain marked NOT_INDEPENDENTLY_VERIFIED until a trusted source and permission review is completed.
+- Reviewed source archive SHA-256: `98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c`.
+- Discovery evidence: GitHub Actions run [50117410471](https://github.com/akefadaka-git/kal-studio/actions/runs/50117410471), where the packaging job downloaded the archive and computed the digest from the downloaded bytes.
+- CI pins that digest and rejects a downloaded archive whose SHA-256 differs. The generated corpus metadata carries the same digest, and the Android job checks it before building.
 
-The archive is hosted at a mutable URL. A fixed trusted SHA-256 must be reviewed and committed here before a release build can treat the downloaded source as immutable. The CI run that first records a digest is discovery evidence, not a pin.
+This is a repository-maintained integrity/reproducibility pin derived from the observed source archive. It is not a publisher-signed checksum, does not establish chain of custody before the first observed download, and is not evidence of distribution permission. The importer treats the digest as provenance only. Package-supplied metadata is never accepted as proof of distribution rights; imported editions remain marked `NOT_INDEPENDENTLY_VERIFIED` until a trusted source and permission review is completed.
+
+The source's non-commercial terms require the complete copyright statement. Whether a voluntary-donation model remains compatible with those terms still requires written confirmation from the Bible Society of Ethiopia before release.
