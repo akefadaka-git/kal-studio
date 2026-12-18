@@ -7,8 +7,20 @@ import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.FileInputStream
 import java.io.InputStream
 import java.io.OutputStream
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
+import java.io.IOException
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.CipherInputStream
+import javax.crypto.CipherOutputStream
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 import java.security.MessageDigest
 import java.util.UUID
 import java.util.zip.ZipEntry
@@ -19,7 +31,7 @@ import java.util.zip.ZipOutputStream
 class KalBackupArchive(private val context: Context, private val database: QalDatabase) {
     data class Result(val records: Int, val recordings: Int, val bytes: Long)
 
-    suspend fun export(output: OutputStream): Result = withContext(Dispatchers.IO) {
+    suspend fun export(output: OutputStream, passphrase: CharArray): Result = withContext(Dispatchers.IO) {
         check(!recordingActive()) { "Stop the active recording before creating a backup." }
         val snapshot = database.backupDao().createSnapshot()
         val files = snapshot.audioRecordings.map { row ->
@@ -30,6 +42,7 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
             }
             row.id to file
         }
+        require(passphrase.size >= MIN_PASSPHRASE_LENGTH) { "Backup password must contain at least 12 characters." }
         val payload = encode(snapshot).toByteArray(Charsets.UTF_8)
         val manifest = JSONObject()
             .put("formatVersion", FORMAT_VERSION).put("schemaVersion", SCHEMA_VERSION)
@@ -41,7 +54,7 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
                 }
             })
         var bytes = payload.size.toLong()
-        ZipOutputStream(output.buffered()).use { zip ->
+        ZipOutputStream(encryptedOutput(output, passphrase).buffered()).use { zip ->
             zip.putNextEntry(ZipEntry(DATABASE_ENTRY)); zip.write(payload); zip.closeEntry()
             files.forEach { (id, file) ->
                 zip.putNextEntry(ZipEntry("recordings/$id.m4a"))
@@ -55,12 +68,16 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
         Result(count(snapshot), files.size, bytes)
     }
 
-    suspend fun restore(input: InputStream): Result = withContext(Dispatchers.IO) {
+    suspend fun restore(input: InputStream, passphrase: CharArray): Result = withContext(Dispatchers.IO) {
         check(!recordingActive()) { "Stop the active recording before restoring a backup." }
+        require(passphrase.size >= MIN_PASSPHRASE_LENGTH) { "Backup password must contain at least 12 characters." }
         val staging = File(context.cacheDir, "kal-restore-${UUID.randomUUID()}").apply { mkdirs() }
         val installed = mutableListOf<File>()
         try {
-            extract(input, staging)
+            val decryptedArchive = File(staging, "decrypted-backup.zip")
+            decryptToFile(input, passphrase, decryptedArchive)
+            extract(FileInputStream(decryptedArchive), staging)
+            decryptedArchive.delete()
             val manifestFile = File(staging, MANIFEST_ENTRY)
             require(manifestFile.isFile) { "Backup manifest is missing." }
             val manifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
@@ -105,6 +122,62 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
             throw failure
         } finally {
             staging.deleteRecursively()
+        }
+    }
+
+
+    private fun encryptedOutput(output: OutputStream, passphrase: CharArray): OutputStream {
+        val salt = ByteArray(SALT_BYTES).also(SecureRandom()::nextBytes)
+        val nonce = ByteArray(NONCE_BYTES).also(SecureRandom()::nextBytes)
+        output.write(MAGIC)
+        output.write(salt)
+        output.write(nonce)
+        output.flush()
+        return CipherOutputStream(output, cipher(Cipher.ENCRYPT_MODE, passphrase, salt, nonce))
+    }
+
+    /** Fully decrypts and authenticates GCM before any archive content is parsed or installed. */
+    private fun decryptToFile(input: InputStream, passphrase: CharArray, destination: File) {
+        BufferedInputStream(input).use { source ->
+            val magic = ByteArray(MAGIC.size)
+            readFully(source, magic)
+            require(magic.contentEquals(MAGIC)) { "Not a Kal Studio encrypted backup." }
+            val salt = ByteArray(SALT_BYTES).also { readFully(source, it) }
+            val nonce = ByteArray(NONCE_BYTES).also { readFully(source, it) }
+            val decryptor = CipherInputStream(source, cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce))
+            BufferedOutputStream(destination.outputStream()).use { output ->
+                val buffer = ByteArray(8192)
+                var total = 0L
+                while (true) {
+                    val count = decryptor.read(buffer)
+                    if (count < 0) break
+                    total += count
+                    require(total <= MAX_TOTAL + MAX_ENTRY) { "Encrypted backup exceeds the maximum size." }
+                    output.write(buffer, 0, count)
+                }
+            }
+            decryptor.close()
+        }
+    }
+
+    private fun readFully(input: InputStream, target: ByteArray) {
+        var offset = 0
+        while (offset < target.size) {
+            val count = input.read(target, offset, target.size - offset)
+            if (count < 0) throw IOException("Encrypted backup header is truncated.")
+            offset += count
+        }
+    }
+
+    private fun cipher(mode: Int, passphrase: CharArray, salt: ByteArray, nonce: ByteArray): Cipher {
+        val spec = PBEKeySpec(passphrase, salt, KDF_ITERATIONS, 256)
+        val key = try {
+            SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
+        return Cipher.getInstance("AES/GCM/NoPadding").apply {
+            init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, nonce))
         }
     }
 
@@ -186,6 +259,12 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
 
     companion object {
         const val FORMAT_VERSION=1
+        const val MIN_PASSPHRASE_LENGTH=12
+        private const val KDF_ITERATIONS=310_000
+        private const val SALT_BYTES=16
+        private const val NONCE_BYTES=12
+        private const val GCM_TAG_BITS=128
+        private val MAGIC="KALBKP01".toByteArray(Charsets.US_ASCII)
         const val SCHEMA_VERSION=4
         const val DATABASE_ENTRY="database.json"
         const val MANIFEST_ENTRY="manifest.json"
