@@ -56,6 +56,8 @@ jobs:
           print("PASS: Kotlin canonical registry exactly matches docs/bible-canon-66.json")
           print("PASS: standard Protestant canon = 39 OT + 27 NT = 66")
           PY
+      - name: Test USFM parser and source-reference reconciliation
+        run: python3 -m unittest discover -s scripts -p 'test_package_amh_1962.py' -v
       - name: Download and verify pinned Amharic source archive
         run: |
           curl --fail --location --retry 3 --retry-delay 2 https://ebible.org/Scriptures/amh_usfm.zip --output "$RUNNER_TEMP/amh_usfm.zip"
