@@ -526,6 +526,7 @@ internal object SermonDraftWriter {
     @Volatile private var initialized = false
 
     private sealed interface QueueItem {
+        data class Recover(val context: Context) : QueueItem
         data class Save(
             val context: Context,
             val draft: SermonDraftEntity,
@@ -538,6 +539,12 @@ internal object SermonDraftWriter {
         scope.launch {
             for (item in queue) {
                 when (item) {
+                    is QueueItem.Recover -> {
+                        pendingOutbox(item.context).forEach { draft ->
+                            runCatching { processDraft(item.context, draft, QalDatabase.get(item.context).sermonDao()) }
+                                .onFailure { error -> android.util.Log.e("QAL_SERMON", "Outbox recovery failed: ${draft.id}", error) }
+                        }
+                    }
                     is QueueItem.Save -> {
                         val saved = runCatching {
                             processDraft(item.context, item.draft, QalDatabase.get(item.context).sermonDao())
@@ -558,12 +565,7 @@ internal object SermonDraftWriter {
     fun initialize(context: Context) {
         if (initialized) return
         initialized = true
-        val appContext = context.applicationContext
-        scope.launch(Dispatchers.IO) {
-            pendingOutbox(appContext).forEach { draft ->
-                queue.send(QueueItem.Save(appContext, draft))
-            }
-        }
+        queue.trySend(QueueItem.Recover(context.applicationContext))
     }
 
     /**
