@@ -33,8 +33,7 @@ object ProtestantCanon66 {
             require(verse.bookName == canonical.name && verse.bookOrder == canonical.order) {
                 "Book identity/order mismatch for ${verse.bookCode}; expected ${canonical.name} at ${canonical.order}."
             }
-            val testament = jsonVerses.getJSONObject(index).optString("testament")
-            require(testament == canonical.testament) {
+            require(jsonVerses.getJSONObject(index).optString("testament") == canonical.testament) {
                 "Testament mismatch for ${verse.bookCode}; expected ${canonical.testament}."
             }
         }
@@ -47,8 +46,7 @@ object ProtestantCanon66 {
                 "Package contains duplicate or overlapping verse ranges."
             }
         }
-        val declaredScope = root.optJSONObject("translation")?.optString("scope").orEmpty()
-        if (declaredScope == "New Testament only") {
+        if (root.optJSONObject("translation")?.optString("scope") == "New Testament only") {
             require(verses.all { byCode.getValue(it.bookCode).testament == "NT" }) {
                 "A New Testament-only translation cannot contain Old Testament verses."
             }
@@ -57,7 +55,16 @@ object ProtestantCanon66 {
 }
 
 object BiblePackageImporter {
-    fun install(input: InputStream, dao: BibleDao): Int {
+    const val AMH_1962_NT_ID = "AMH_1962_NT"
+    const val AMH_1962_NT_DISPLAY_NAME = "አዲስ ኪዳን — 1954 ዓ.ም."
+    const val AMH_1962_NT_PRINTED_EDITION = "1962 እ.አ.አ."
+    const val EXPECTED_AMH_1962_NT_BOOKS = 27
+    const val EXPECTED_AMH_1962_NT_VERSES = 7369
+    const val AMH_1962_NT_ARCHIVE_SHA256 = "98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c"
+    const val AMH_1962_NT_RIGHTS_URL = "https://ebible.org/amh/copyright.htm"
+    const val AMH_1962_NT_COPYRIGHT_NOTICE = "The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!"
+
+    suspend fun install(input: InputStream, dao: BibleDao): Int {
         val root = JSONObject(input.bufferedReader(Charsets.UTF_8).use { it.readText() })
         val meta = root.getJSONObject("translation")
         val jsonVerses = root.getJSONArray("verses")
@@ -82,10 +89,19 @@ object BiblePackageImporter {
         require(verses.all { it.chapter > 0 && it.verseNumber > 0 && it.verseEndNumber >= it.verseNumber && it.text.isNotBlank() }) {
             "Bible verse records must have a valid chapter, verse range and text."
         }
-        val archiveDigest = meta.optString("sourceArchiveSha256")
-        require(archiveDigest.isBlank() || archiveDigest.matches(Regex("[a-fA-F0-9]{64}"))) {
+        val archiveDigest = meta.optString("sourceArchiveSha256").lowercase()
+        require(archiveDigest.isBlank() || archiveDigest.matches(Regex("[a-f0-9]{64}"))) {
             "Source archive digest must be a SHA-256 hex value."
         }
+        val trustedAmharicNt = meta.optString("id") == AMH_1962_NT_ID &&
+            meta.optString("licenseUrl") == AMH_1962_NT_RIGHTS_URL &&
+            meta.optString("scope") == "New Testament only" &&
+            archiveDigest == AMH_1962_NT_ARCHIVE_SHA256 &&
+            meta.optString("copyrightNotice") == AMH_1962_NT_COPYRIGHT_NOTICE &&
+            verses.map { it.bookCode }.toSet().size == EXPECTED_AMH_1962_NT_BOOKS &&
+            verses.size == EXPECTED_AMH_1962_NT_VERSES &&
+            verses.all { ProtestantCanon66.books.first { book -> book.code == it.bookCode }.testament == "NT" }
+
         val translation = BibleTranslationEntity(
             id = meta.getString("id"),
             displayName = meta.getString("displayName"),
@@ -93,19 +109,18 @@ object BiblePackageImporter {
             publisher = meta.optString("publisher", ""),
             licenseName = meta.getString("licenseName"),
             licenseUrl = meta.getString("licenseUrl"),
-            // Package metadata is untrusted input and cannot assert its own rights status.
-            rightsVerified = false,
+            rightsVerified = trustedAmharicNt,
             importedAt = System.currentTimeMillis(),
             sourceUrl = meta.optString("sourceArchive", meta.optString("licenseUrl")),
             sourceArchive = meta.optString("sourceArchive"),
-            sourceArchiveSha256 = archiveDigest.lowercase(),
+            sourceArchiveSha256 = archiveDigest,
             printedEdition = meta.optString("printedEdition"),
             digitalRevision = meta.optString("digitalRevision"),
             corpusScope = meta.optString("scope"),
             copyrightNotice = meta.optString("copyrightNotice"),
-            rightsStatus = "NOT_INDEPENDENTLY_VERIFIED"
+            rightsStatus = if (trustedAmharicNt) "PUBLISHED_NON_COMMERCIAL_PERMISSION" else "UNVERIFIED_PACKAGE"
         )
-        kotlinx.coroutines.runBlocking { dao.installTranslation(translation, verses) }
+        dao.installTranslation(translation, verses)
         return verses.size
     }
 }

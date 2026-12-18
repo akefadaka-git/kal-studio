@@ -1,7 +1,7 @@
-# QAL Studio Product Requirements
+# Kal Studio Product Requirements
 
 ## Product definition
-QAL Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android application for Bible reading, Bible study, sermon preparation, sermon/audio recording and personal ministry organization.
+Kal Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android application for Bible reading, Bible study, sermon preparation, sermon/audio recording and personal ministry organization.
 
 ## Audience and business model
 - Audience: general Bible readers, pastors, preachers, evangelists, Bible teachers and theological students.
@@ -51,13 +51,13 @@ QAL Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 
 ## AMH_1962 translation scope
 - Canonical internal ID: `AMH_1962`.
-- Display title: `መጽሐፍ ቅዱስ — አዲስ ኪዳን (1962 ዓ.ም.)`.
+- Display title: `አዲስ ኪዳን — 1954 ዓ.ም.`.
 - Language: Amharic (`am`).
-- Printed edition: United Bible Societies, 1962 G.C.
+- Printed edition: United Bible Societies, 1962 እ.አ.አ.
 - Digital revision: 2003.
 - Source: https://ebible.org/amh/copyright.htm
 - Source corpus available at that location is the New Testament, not the complete Ethiopian canon.
-- The source page describes non-commercial use as permitted when the complete source copyright statement is included. QAL Studio must obtain written confirmation from the Bible Society of Ethiopia that its voluntary-donation model remains within those terms before release.
+- The source page describes non-commercial use as permitted when the complete source copyright statement is included. Kal Studio must obtain written confirmation from the Bible Society of Ethiopia that its voluntary-donation model remains within those terms before release.
 - Preserve the full notice in app attribution and package metadata.
 - Do not use the text commercially without written permission from the Bible Society of Ethiopia.
 - Voluntary donations do not grant users special access or benefits and must remain separate from Scripture access.

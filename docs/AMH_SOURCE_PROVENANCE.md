@@ -3,7 +3,7 @@
 - Source archive: https://ebible.org/Scriptures/amh_usfm.zip
 - Rights statement: https://ebible.org/amh/copyright.htm
 - Corpus scope: Amharic New Testament only.
-- Printed edition: United Bible Societies, 1962 G.C.
+- Printed edition: United Bible Societies, 1962 እ.አ.አ.
 - Digital revision: 2003.
 - Reviewed source archive SHA-256: `98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c`.
 - Discovery evidence: GitHub Actions run [50117410471](https://github.com/akefadaka-git/kal-studio/actions/runs/50117410471), where the packaging job downloaded the archive and computed the digest from the downloaded bytes.

@@ -101,6 +101,6 @@ fun RecordingScreen(english: Boolean, modifier: Modifier = Modifier) {
                 }
             }
         }
-        Text(if (english) "Keep QAL Studio visible when starting a recording. Android requires microphone permission and a foreground microphone service." else "ቅጂ ሲጀምር ቃል ስቱዲዮን ክፍት አድርግ። Android የማይክሮፎን ፈቃድና foreground service ይፈልጋል።", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(if (english) "Keep Kal Studio visible when starting a recording. Android requires microphone permission and a foreground microphone service." else "ቅጂ ሲጀምር ቃል ስቱዲዮን ክፍት አድርግ። Android የማይክሮፎን ፈቃድና foreground service ይፈልጋል።", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

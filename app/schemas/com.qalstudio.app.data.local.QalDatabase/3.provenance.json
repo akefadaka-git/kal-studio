@@ -1,0 +1,13 @@
+{
+  "schemaPath": "room-v3-schema-artifact/com.qalstudio.app.data.local.QalDatabase/3.json",
+  "databaseVersion": 3,
+  "roomIdentityHash": "f9d0a151f6f48d61caa0c0e7d35ebf50",
+  "sourceSha": "a297df73961d39a8d858d735374e0d121746ba74",
+  "workflowCommitSha": "0c318025407699d064209f01672f081dce93673e",
+  "schemaSha256": "e65f65e5a45b0dd83ce32456f97fd1d42c8a6d58ae08800962c8ce0b175df868",
+  "compilerTask": ":app:kspDebugKotlin",
+  "roomVersion": "2.8.4",
+  "kspVersion": "2.3.15",
+  "gradleVersion": "9.5.0",
+  "generatedBy": "Room schema export via configured KSP compiler; not hand-authored"
+}
