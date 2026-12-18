@@ -34,7 +34,7 @@ class BibleDaoTransactionTest {
         rightsStatus = "TEST_UNVERIFIED"
     )
 
-    private fun verse(translationId: String, number: Int, text: String = "Verse $number") =
+    private fun verse(translationId: String, number: Int, text: String = "Verse $number", end: Int = number) =
         BibleVerseEntity(
             translationId = translationId,
             bookCode = "MAT",
@@ -42,6 +42,7 @@ class BibleDaoTransactionTest {
             bookOrder = 40,
             chapter = 1,
             verseNumber = number,
+            verseEndNumber = end,
             text = text
         )
 
@@ -108,4 +109,38 @@ class BibleDaoTransactionTest {
             db.close()
         }
     }
+    @Test
+    fun verseBridgeEndNumberSurvivesRoomRoundTrip() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(translation("AMH"), listOf(verse("AMH", 1, "Bridge text", end = 3)))
+            val stored = dao.getVersesForTranslation("AMH").single()
+            assertEquals(1, stored.verseNumber)
+            assertEquals(3, stored.verseEndNumber)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun overlappingVerseRangesAreRejectedWithoutDeletingExistingRows() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(translation("AMH"), listOf(verse("AMH", 1, "Original", end = 2)))
+            assertThrows(IllegalArgumentException::class.java) {
+                runBlocking {
+                    dao.installTranslation(
+                        translation("AMH"),
+                        listOf(verse("AMH", 1, "Overlap", end = 3), verse("AMH", 3, "Overlap"))
+                    )
+                }
+            }
+            assertEquals("Original", dao.getVersesForTranslation("AMH").single().text)
+        } finally {
+            db.close()
+        }
+    }
+
 }
