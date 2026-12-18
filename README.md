@@ -28,6 +28,7 @@ The repository contains the first Android foundation increment:
 - Room/SQLite local storage for sermon drafts, recordings and Bible translation data.
 - Bible package import and offline verse search infrastructure.
 - Local audio recording and playback implementation requiring physical-device verification.
+- Personal Library backup/export and restore for all Room v4 data and private audio, using a checksummed ZIP archive and Android's document picker.
 
 ## Amharic New Testament — 1954 ዓ.ም. display label
 
