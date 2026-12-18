@@ -4,7 +4,7 @@ import argparse, hashlib, json, re, zipfile
 from collections import Counter
 from pathlib import Path
 
-STRUCTURAL = re.compile(r"\\id\s+(\S+)|\\c\s+(\d+)|\\v\s+(\d+[a-z]?(?:-\d+[a-z]?)?)\s*", re.I)
+STRUCTURAL = re.compile(r"\\id\s+([^\\\s]+)|\\c\s+(\d+)(?=\s|\\|$)|\\v\s+(\d+[a-z]?(?:-\d+[a-z]?)?)(?=\s|\\|$)", re.I)
 VERSE_LABEL = re.compile(r"^(\d+)[a-z]?(?:-(\d+)[a-z]?)?$", re.I)
 
 def load_manifest(path):
@@ -98,7 +98,7 @@ def scan_source_references(raw, names):
     text = raw.decode("utf-8-sig")
     code, chapter = None, 0
     references = []
-    for match in re.finditer(r"\\(id|c|v)\s+(\S+)", text, re.I):
+    for match in re.finditer(r"\\(id|c|v)\s+([^\\\s]+)", text, re.I):
         marker, value = match.group(1).lower(), match.group(2)
         if marker == "id":
             code, chapter = value.upper(), 0
