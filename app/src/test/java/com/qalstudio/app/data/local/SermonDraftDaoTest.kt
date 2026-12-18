@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,11 +25,7 @@ class SermonDraftDaoTest {
             dao.saveIfNewer("draft-1", "Newest", "John 3", "New outline", 10L, 30L)
             dao.saveIfNewer("draft-1", "Stale replay", "John 1", "Old outline", 10L, 20L)
             val saved = dao.observeDrafts()
-            val actual = dao.run {
-                // Observe the persisted row through the DAO's ordered Flow without
-                // introducing a second test-only query API.
-                kotlinx.coroutines.flow.first(saved)
-            }.single()
+            val actual = saved.first().single()
             assertEquals("Newest", actual.title)
             assertEquals("New outline", actual.outline)
             assertEquals(30L, actual.updatedAt)
