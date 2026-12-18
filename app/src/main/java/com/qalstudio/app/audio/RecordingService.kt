@@ -49,9 +49,6 @@ class RecordingService : Service() {
 
     private fun begin() {
         if (recorder != null) return
-        // Reserve the active generation before creating the sidecar so a concurrent
-        // recovery scan cannot mistake this new recording for an orphan.
-        recoveryGate.recordingStarted()
         try {
             createChannel()
             startForeground(NOTIFICATION_ID, notification())
@@ -59,6 +56,9 @@ class RecordingService : Service() {
             id = UUID.randomUUID().toString()
             startedAt = System.currentTimeMillis()
             output = File(directory, "${id}.m4a")
+            // Reserve this identity before creating the sidecar. A concurrent scan
+            // can then distinguish this live recording from orphaned recordings.
+            recoveryGate.recordingStarted(id!!)
             sidecar = File(directory, "${id}.meta").also { marker ->
                 Properties().apply {
                     setProperty("id", id!!)
@@ -217,6 +217,7 @@ class RecordingService : Service() {
                             val properties = Properties().apply { marker.inputStream().use(::load) }
                             val recordingId = properties.getProperty("id") ?: marker.nameWithoutExtension
                             val createdAt = properties.getProperty("startedAt")?.toLongOrNull() ?: marker.lastModified()
+                            if (recoveryGate.isCurrentRecording(recordingId)) return@runCatching
                             val audio = File(directory, "$recordingId.m4a")
                             if (audio.exists() && audio.length() > 0L) {
                                 val duration = (System.currentTimeMillis() - createdAt).coerceAtLeast(0L)
