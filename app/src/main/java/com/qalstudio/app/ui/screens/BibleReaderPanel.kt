@@ -79,7 +79,7 @@ fun BibleReaderPanel(
     LaunchedEffect(translationId, selectedBookCode) {
         val bookCode = selectedBookCode ?: return@LaunchedEffect
         chapters = withContext(Dispatchers.IO) { dao.getChapters(translationId, bookCode) }
-        if (selectedChapter !in chapters) selectedChapter = chapters.firstOrNull()
+        if (selectedChapter == null || selectedChapter !in chapters) selectedChapter = chapters.firstOrNull()
     }
 
     LaunchedEffect(translationId, selectedBookCode, selectedChapter) {
