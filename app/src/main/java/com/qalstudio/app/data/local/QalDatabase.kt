@@ -331,6 +331,7 @@ abstract class QalDatabase : RoomDatabase() {
     abstract fun audioRecordingDao(): AudioRecordingDao
     abstract fun bibleDao(): BibleDao
     abstract fun bibleStudyDao(): BibleStudyDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         @Volatile private var instance: QalDatabase? = null
