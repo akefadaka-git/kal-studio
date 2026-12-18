@@ -230,7 +230,7 @@ class RecordingService : Service() {
                 } finally {
                     // A newer recording session owns state if its generation changed
                     // while this scan was running. Never publish stale inactive state.
-                    if (recoveryGate.finishRecovery(generation)) {
+                    recoveryGate.finishRecovery(generation) {
                         appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
                             .edit().putBoolean(KEY_ACTIVE, false).apply()
                         appContext.sendBroadcast(
