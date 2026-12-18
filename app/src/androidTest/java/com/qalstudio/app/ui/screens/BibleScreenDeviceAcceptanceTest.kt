@@ -42,7 +42,7 @@ class BibleScreenDeviceAcceptanceTest {
         composeRule.onNodeWithText("ቃሉን አንብብ")
             .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("ማቴዎስ")
+        composeRule.onNodeWithText("Matthew")
             .assertExists()
     }
 }
