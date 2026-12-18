@@ -125,7 +125,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     }
 
     val selectedTemplate = SermonTemplateCatalog.find(plan.templateId)
-    val allocatedMinutes = plan.sections.sumOf { it.minutes }
+    val allocatedMinutes = plan.introductionMinutes + plan.sections.sumOf { it.minutes } + plan.conclusionMinutes
     val targetRange = SermonTemplateCatalog.targetRange(plan.allowedMinutes)
 
     if (deliveryMode) {
@@ -203,12 +203,14 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                         allowedMinutesInput = raw
                         raw.toIntOrNull()?.takeIf { it in 1..240 }?.let { allowed ->
                             val nextTarget = SermonTemplateCatalog.recommendedMinutes(allowed)
-                            val weights = plan.sections.map { it.minutes.coerceAtLeast(1) }
-                            val nextMinutes = if (weights.isNotEmpty()) SermonTemplateCatalog.allocateMinutes(nextTarget, weights) else emptyList()
+                            val weights = listOf(plan.introductionMinutes.coerceAtLeast(1)) + plan.sections.map { it.minutes.coerceAtLeast(1) } + listOf(plan.conclusionMinutes.coerceAtLeast(1))
+                            val nextMinutes = SermonTemplateCatalog.allocateMinutes(nextTarget, weights)
                             persistPlan(plan.copy(
                                 allowedMinutes = allowed,
                                 targetMinutes = nextTarget,
-                                sections = plan.sections.mapIndexed { index, section -> section.copy(minutes = nextMinutes[index]) }
+                                introductionMinutes = nextMinutes.first(),
+                                sections = plan.sections.mapIndexed { index, section -> section.copy(minutes = nextMinutes[index + 1]) },
+                                conclusionMinutes = nextMinutes.last()
                             ))
                         }
                     },
@@ -232,7 +234,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             }
         }
 
-        SermonField(plan.introduction, { persistPlan(plan.copy(introduction = it)) }, if (english) "Introduction — connect the audience to the passage" else "መግቢያ — አድማጮችን ከጽሑፉ ጋር ያገናኙ", minLines = 3)
+        Text((if (english) "INTRODUCTION · " else "መግቢያ · ") + plan.introductionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)\n        SermonField(plan.introduction, { persistPlan(plan.copy(introduction = it)) }, if (english) "Introduction — connect the audience to the passage" else "መግቢያ — አድማጮችን ከጽሑፉ ጋር ያገናኙ", minLines = 3)
 
         Text(if (english) "MESSAGE MOVEMENTS" else "የመልእክቱ ዋና ክፍሎች", style = MaterialTheme.typography.titleMedium)
         plan.sections.forEachIndexed { index, section ->
@@ -251,7 +253,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             }
         }
 
-        SermonField(plan.conclusion, { persistPlan(plan.copy(conclusion = it)) }, if (english) "Conclusion — summary and clear call to action" else "መደምደሚያ — ማጠቃለያና ግልጽ ጥሪ", minLines = 3)
+        Text((if (english) "CONCLUSION · " else "መደምደሚያ · ") + plan.conclusionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)\n        SermonField(plan.conclusion, { persistPlan(plan.copy(conclusion = it)) }, if (english) "Conclusion — summary and clear call to action" else "መደምደሚያ — ማጠቃለያና ግልጽ ጥሪ", minLines = 3)
         SermonField(plan.speakerNotes, { persistPlan(plan.copy(speakerNotes = it)) }, if (english) "Private speaker notes" else "የግል የአቅራቢ ማስታወሻ", minLines = 2)
 
         Row {
@@ -311,8 +313,8 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
     var cumulativeMinutes = 0
     val currentSectionIndex = plan.sections.indexOfFirst { section ->
         cumulativeMinutes += section.minutes
-        elapsedMinutes < cumulativeMinutes
-    }
+        elapsedMinutes - plan.introductionMinutes < cumulativeMinutes
+    }.takeIf { elapsedMinutes >= plan.introductionMinutes } ?: -1
     Column(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -338,7 +340,9 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
                         Text(if (english) "Reset" else "እንደገና ጀምር")
                     }
                 }
-                if (currentSectionIndex >= 0) {
+                if (elapsedMinutes < plan.introductionMinutes && remainingSeconds > 0) {
+                    Text(if (english) "Current section: Introduction" else "አሁን ያለው ክፍል፦ መግቢያ", style = MaterialTheme.typography.titleSmall)
+                } else if (currentSectionIndex >= 0) {
                     Text(
                         (if (english) "Current section: " else "አሁን ያለው ክፍል፦ ") + plan.sections[currentSectionIndex].heading,
                         style = MaterialTheme.typography.titleSmall
@@ -357,7 +361,7 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
         if (plan.introduction.isNotBlank()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text(if (english) "INTRODUCTION" else "መግቢያ", style = MaterialTheme.typography.labelLarge)
+                    Text((if (english) "INTRODUCTION · " else "መግቢያ · ") + plan.introductionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge)
                     Text(plan.introduction)
                 }
             }
@@ -379,7 +383,7 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
         if (plan.conclusion.isNotBlank()) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp)) {
-                    Text(if (english) "CONCLUSION" else "መደምደሚያ", style = MaterialTheme.typography.labelLarge)
+                    Text((if (english) "CONCLUSION · " else "መደምደሚያ · ") + plan.conclusionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge)
                     Text(plan.conclusion)
                 }
             }
