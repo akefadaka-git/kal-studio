@@ -3,8 +3,8 @@ package com.qalstudio.app.data.local
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,14 +24,16 @@ class SermonDraftDaoTest {
             val dao = db.sermonDao()
             dao.saveIfNewer("draft-1", "Newest", "John 3", "New outline", 10L, 30L)
             dao.saveIfNewer("draft-1", "Stale replay", "John 1", "Old outline", 10L, 20L)
-            val saved = dao.observeDrafts()
-            val actual = saved.first().single()
+            val actual = dao.observeDrafts().first().single()
             assertEquals("Newest", actual.title)
             assertEquals("New outline", actual.outline)
             assertEquals(30L, actual.updatedAt)
         } finally {
             db.close()
-            @Test
+        }
+    }
+
+    @Test
     fun equalTimestampOutboxReplayCannotReplaceCurrentDraft() = runBlocking {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val db = Room.inMemoryDatabaseBuilder(context, QalDatabase::class.java)
@@ -47,8 +49,5 @@ class SermonDraftDaoTest {
         } finally {
             db.close()
         }
-    }
-
-}
     }
 }
