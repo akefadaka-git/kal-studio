@@ -176,8 +176,12 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
         } finally {
             spec.clearPassword()
         }
-        return Cipher.getInstance("AES/GCM/NoPadding").apply {
-            init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, nonce))
+        return try {
+            Cipher.getInstance("AES/GCM/NoPadding").apply {
+                init(mode, SecretKeySpec(key, "AES"), GCMParameterSpec(GCM_TAG_BITS, nonce))
+            }
+        } finally {
+            key.fill(0)
         }
     }
 
