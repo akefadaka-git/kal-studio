@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Validate the standard Protestant canon and package the Amharic NT subset."""
 import argparse, hashlib, json, re, zipfile
+from collections import Counter
 from pathlib import Path
 
 STRUCTURAL = re.compile(r"\\id\s+(\S+)|\\c\s+(\d+)|\\v\s+(\d+[a-z]?(?:-\d+[a-z]?)?)\s*", re.I)
@@ -91,18 +92,42 @@ def reconcile_source_rows(rows, names):
             previous_end = end
     return len(seen)
 
+
+def scan_source_references(raw, names):
+    """Independent structural-marker inventory used to reconcile packaged references."""
+    text = raw.decode("utf-8-sig")
+    code, chapter = None, 0
+    references = []
+    for match in re.finditer(r"\\(id|c|v)\s+(\S+)", text, re.I):
+        marker, value = match.group(1).lower(), match.group(2)
+        if marker == "id":
+            code, chapter = value.upper(), 0
+        elif marker == "c" and code in names:
+            chapter = int(value)
+        elif marker == "v" and code in names:
+            start, end = verse_bounds(value)
+            references.append((code, chapter, start, end))
+    return references
+
 def package_rows_from_archive(archive, names, orders):
-    rows, found = [], set()
+    rows, found, source_references = [], set(), []
     with zipfile.ZipFile(archive) as source:
         for filename in sorted(source.namelist()):
             if filename.lower().endswith((".usfm", ".sfm")):
-                parsed = parse_usfm(source.read(filename), names, orders)
+                raw = source.read(filename)
+                parsed = parse_usfm(raw, names, orders)
                 rows.extend(parsed)
+                source_references.extend(scan_source_references(raw, names))
                 found.update(row["bookCode"] for row in parsed)
     missing = set(names) - found
     if missing:
         raise SystemExit(f"Amharic NT source incomplete: {len(found)}/27 books; missing {sorted(missing)}")
     reconcile_source_rows(rows, names)
+    packaged_references = [(row["bookCode"], row["chapter"], row["verseNumber"], row.get("verseEndNumber", row["verseNumber"])) for row in rows]
+    if Counter(source_references) != Counter(packaged_references):
+        missing = Counter(source_references) - Counter(packaged_references)
+        extra = Counter(packaged_references) - Counter(source_references)
+        raise SystemExit(f"Source/package reference mismatch; missing={list(missing.items())[:10]}, extra={list(extra.items())[:10]}")
     rows.sort(key=lambda row: (row["bookOrder"], row["chapter"], row["verseNumber"]))
     return rows, found
 
