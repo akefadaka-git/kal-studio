@@ -105,8 +105,9 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Cache Robolectric instrumented Android SDK artifacts
-        uses: actions/cache@v4
+      - name: Restore Robolectric instrumented Android SDK cache
+        id: robolectric-cache
+        uses: actions/cache/restore@v4
         with:
           path: ~/.m2/repository/org/robolectric
           key: ${{ runner.os }}-robolectric-4.14.1-sdk35-${{ hashFiles('app/build.gradle.kts', 'gradle/libs.versions.toml') }}
@@ -156,6 +157,12 @@ jobs:
           path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
           retention-days: 14
+      - name: Save Robolectric instrumented Android SDK cache
+        if: always() && steps.robolectric-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-4.14.1-sdk35-${{ hashFiles('app/build.gradle.kts', 'gradle/libs.versions.toml') }}
       - name: Enforce non-zero executed unit-test count
         if: always()
         run: |
