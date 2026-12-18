@@ -78,12 +78,13 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
         if (uri == null) pendingPassphrase = ""
         if (uri != null) scope.launch {
             runCatching {
-                val stream = context.contentResolver.openOutputStream(uri)
-                    ?: error("Unable to open the selected backup destination.")
                 val password = pendingPassphrase.toCharArray()
                 pendingPassphrase = ""
-                try { stream.use { backupArchive.export(it, password) } }
-                finally { password.fill('\u0000') }
+                try {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Unable to open the selected backup destination.")
+                    stream.use { backupArchive.export(it, password) }
+                } finally { password.fill('\u0000') }
             }.onSuccess { result ->
                 feedback = if (english) "Backup created: ${result.records} records and ${result.recordings} recordings."
                     else "ምትኬ ተፈጥሯል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
@@ -337,12 +338,13 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
                     restoreUri = null
                     scope.launch {
                         runCatching {
-                            val stream = context.contentResolver.openInputStream(pendingRestore)
-                                ?: error("Unable to read the selected backup.")
                             val password = pendingPassphrase.toCharArray()
                             pendingPassphrase = ""
-                            try { stream.use { backupArchive.restore(it, password) } }
-                            finally { password.fill('\u0000') }
+                            try {
+                                val stream = context.contentResolver.openInputStream(pendingRestore)
+                                    ?: error("Unable to read the selected backup.")
+                                stream.use { backupArchive.restore(it, password) }
+                            } finally { password.fill('\u0000') }
                         }.onSuccess { result ->
                             feedback = if (english) "Restore complete: ${result.records} records and ${result.recordings} recordings."
                                 else "የምትኬ መመለስ ተጠናቋል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
