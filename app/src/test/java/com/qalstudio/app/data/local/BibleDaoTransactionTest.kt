@@ -157,4 +157,31 @@ class BibleDaoTransactionTest {
         }
     }
 
+
+    @Test
+    fun readerQueriesReturnCanonicalBooksChaptersAndOrderedVerses() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(
+                translation("AMH"),
+                listOf(
+                    verse("AMH", 2, "Second verse"),
+                    verse("AMH", 1, "First verse"),
+                    verse("AMH", 1, "Chapter two").copy(chapter = 2),
+                    verse("AMH", 1, "Mark one").copy(bookCode = "MRK", bookName = "Mark", bookOrder = 41)
+                )
+            )
+
+            val books = dao.getBooks("AMH")
+            assertEquals(listOf("Matthew", "Mark"), books.map { it.bookName })
+            assertEquals(listOf(1, 2), dao.getChapters("AMH", "MAT"))
+            assertEquals(listOf(1, 2), dao.getChapter("AMH", "MAT", 1).map { it.verseNumber })
+            assertEquals("First verse", dao.getChapter("AMH", "MAT", 1).first().text)
+            assertEquals(1, dao.getChapter("AMH", "MAT", 2).size)
+        } finally {
+            db.close()
+        }
+    }
+
 }
