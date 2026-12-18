@@ -206,46 +206,60 @@ fun BibleReaderPanel(
                                         text = { Text(if (english) "Add bookmark" else "ዕልባት ጨምር") },
                                         onClick = {
                                             activeVerse = null
-                                            scope.launch(Dispatchers.IO) {
-                                                studyDao.saveBookmark(
-                                                    BibleBookmarkEntity(
-                                                        id = UUID.randomUUID().toString(),
-                                                        translationId = translationId,
-                                                        bookCode = verse.bookCode,
-                                                        bookName = verse.bookName,
-                                                        bookOrder = verse.bookOrder,
-                                                        chapter = verse.chapter,
-                                                        verseNumber = verse.verseNumber,
-                                                        verseEndNumber = verse.verseEndNumber,
-                                                        label = "${verse.bookName} ${verse.chapter}:${verse.verseNumber}",
-                                                        createdAt = System.currentTimeMillis()
-                                                    )
+                                            scope.launch {
+                                                val outcome = runCatching {
+                                                    withContext(Dispatchers.IO) {
+                                                        studyDao.saveBookmark(
+                                                            BibleBookmarkEntity(
+                                                                id = UUID.randomUUID().toString(),
+                                                                translationId = translationId,
+                                                                bookCode = verse.bookCode,
+                                                                bookName = verse.bookName,
+                                                                bookOrder = verse.bookOrder,
+                                                                chapter = verse.chapter,
+                                                                verseNumber = verse.verseNumber,
+                                                                verseEndNumber = verse.verseEndNumber,
+                                                                label = "${verse.bookName} ${verse.chapter}:${verse.verseNumber}",
+                                                                createdAt = System.currentTimeMillis()
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                                feedback = outcome.fold(
+                                                    onSuccess = { if (english) "Bookmark saved to your library." else "ዕልባቱ በቤተ መጻሕፍትዎ ተቀምጧል።" },
+                                                    onFailure = { if (english) "Could not save bookmark." else "ዕልባቱን ማስቀመጥ አልተቻለም።" }
                                                 )
                                             }
-                                            feedback = if (english) "Bookmark saved to your library." else "ዕልባቱ በቤተ መጻሕፍትዎ ተቀምጧል።"
                                         }
                                     )
                                     DropdownMenuItem(
                                         text = { Text(if (english) "Highlight yellow" else "በቢጫ አድምቅ") },
                                         onClick = {
                                             activeVerse = null
-                                            scope.launch(Dispatchers.IO) {
-                                                studyDao.saveHighlight(
-                                                    BibleHighlightEntity(
-                                                        id = UUID.randomUUID().toString(),
-                                                        translationId = translationId,
-                                                        bookCode = verse.bookCode,
-                                                        bookName = verse.bookName,
-                                                        bookOrder = verse.bookOrder,
-                                                        chapter = verse.chapter,
-                                                        verseNumber = verse.verseNumber,
-                                                        verseEndNumber = verse.verseEndNumber,
-                                                        colorKey = "yellow",
-                                                        createdAt = System.currentTimeMillis()
-                                                    )
+                                            scope.launch {
+                                                val outcome = runCatching {
+                                                    withContext(Dispatchers.IO) {
+                                                        studyDao.saveHighlight(
+                                                            BibleHighlightEntity(
+                                                                id = UUID.randomUUID().toString(),
+                                                                translationId = translationId,
+                                                                bookCode = verse.bookCode,
+                                                                bookName = verse.bookName,
+                                                                bookOrder = verse.bookOrder,
+                                                                chapter = verse.chapter,
+                                                                verseNumber = verse.verseNumber,
+                                                                verseEndNumber = verse.verseEndNumber,
+                                                                colorKey = "yellow",
+                                                                createdAt = System.currentTimeMillis()
+                                                            )
+                                                        )
+                                                    }
+                                                }
+                                                feedback = outcome.fold(
+                                                    onSuccess = { if (english) "Highlight saved to your library." else "ማድመቂያው ተቀምጧል።" },
+                                                    onFailure = { if (english) "Could not save highlight." else "ማድመቂያውን ማስቀመጥ አልተቻለም።" }
                                                 )
                                             }
-                                            feedback = if (english) "Highlight saved to your library." else "ማድመቂያው ተቀምጧል።"
                                         }
                                     )
                                     DropdownMenuItem(
@@ -295,26 +309,33 @@ fun BibleReaderPanel(
                     enabled = noteContent.isNotBlank(),
                     onClick = {
                         val now = System.currentTimeMillis()
-                        scope.launch(Dispatchers.IO) {
-                            studyDao.saveNote(
-                                BibleStudyNoteEntity(
-                                    id = UUID.randomUUID().toString(),
-                                    translationId = translationId,
-                                    bookCode = selectedNoteVerse.bookCode,
-                                    bookName = selectedNoteVerse.bookName,
-                                    bookOrder = selectedNoteVerse.bookOrder,
-                                    chapter = selectedNoteVerse.chapter,
-                                    verseNumber = selectedNoteVerse.verseNumber,
-                                    verseEndNumber = selectedNoteVerse.verseEndNumber,
-                                    title = noteTitle.ifBlank { "${selectedNoteVerse.bookName} ${selectedNoteVerse.chapter}:${selectedNoteVerse.verseNumber}" },
-                                    content = noteContent,
-                                    createdAt = now,
-                                    updatedAt = now
-                                )
+                        scope.launch {
+                            val outcome = runCatching {
+                                withContext(Dispatchers.IO) {
+                                    studyDao.saveNote(
+                                        BibleStudyNoteEntity(
+                                            id = UUID.randomUUID().toString(),
+                                            translationId = translationId,
+                                            bookCode = selectedNoteVerse.bookCode,
+                                            bookName = selectedNoteVerse.bookName,
+                                            bookOrder = selectedNoteVerse.bookOrder,
+                                            chapter = selectedNoteVerse.chapter,
+                                            verseNumber = selectedNoteVerse.verseNumber,
+                                            verseEndNumber = selectedNoteVerse.verseEndNumber,
+                                            title = noteTitle.ifBlank { "${selectedNoteVerse.bookName} ${selectedNoteVerse.chapter}:${selectedNoteVerse.verseNumber}" },
+                                            content = noteContent,
+                                            createdAt = now,
+                                            updatedAt = now
+                                        )
+                                    )
+                                }
+                            }
+                            feedback = outcome.fold(
+                                onSuccess = { if (english) "Study note saved to your library." else "የጥናት ማስታወሻው ተቀምጧል።" },
+                                onFailure = { if (english) "Could not save study note." else "የጥናት ማስታወሻውን ማስቀመጥ አልተቻለም።" }
                             )
+                            noteVerse = null
                         }
-                        feedback = if (english) "Study note saved to your library." else "የጥናት ማስታወሻው ተቀምጧል።"
-                        noteVerse = null
                     }
                 ) { Text(if (english) "Save note" else "አስቀምጥ") }
             },
