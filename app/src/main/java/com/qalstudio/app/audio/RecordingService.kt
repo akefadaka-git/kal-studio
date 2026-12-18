@@ -52,9 +52,9 @@ class RecordingService : Service() {
         // Reserve the active generation before creating the sidecar so a concurrent
         // recovery scan cannot mistake this new recording for an orphan.
         recoveryGate.recordingStarted()
-        createChannel()
-        startForeground(NOTIFICATION_ID, notification())
         try {
+            createChannel()
+            startForeground(NOTIFICATION_ID, notification())
             val directory = File(filesDir, "recordings").apply { mkdirs() }
             id = UUID.randomUUID().toString()
             startedAt = System.currentTimeMillis()
