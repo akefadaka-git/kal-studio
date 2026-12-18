@@ -31,6 +31,24 @@ class SermonDraftDaoTest {
             assertEquals(30L, actual.updatedAt)
         } finally {
             db.close()
+            @Test
+    fun equalTimestampOutboxReplayCannotReplaceCurrentDraft() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, QalDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val dao = db.sermonDao()
+            dao.saveIfNewer("draft-2", "Current", "John 3", "Current outline", 10L, 30L)
+            dao.saveIfNewer("draft-2", "Equal-time stale", "John 1", "Stale outline", 10L, 30L)
+            val actual = dao.observeDrafts().first().single()
+            assertEquals("Current", actual.title)
+            assertEquals("Current outline", actual.outline)
+        } finally {
+            db.close()
         }
+    }
+
+}
     }
 }
