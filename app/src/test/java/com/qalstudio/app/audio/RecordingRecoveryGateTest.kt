@@ -31,7 +31,7 @@ class RecordingRecoveryGateTest {
     fun recordingStartedDuringRecoveryPreventsStaleInactivePublication() {
         val gate = RecordingRecoveryGate()
         val scan = gate.beginRecovery()!!
-        gate.recordingStarted()
+        gate.recordingStarted("recording-1")
         assertFalse(gate.finishRecovery(scan))
         assertTrue(gate.isRecordingActive())
     }
@@ -40,9 +40,9 @@ class RecordingRecoveryGateTest {
     fun scanCannotClearStateAfterRecordingStoppedAndRestarted() {
         val gate = RecordingRecoveryGate()
         val scan = gate.beginRecovery()!!
-        gate.recordingStarted()
+        gate.recordingStarted("recording-2")
         gate.recordingStopped()
-        gate.recordingStarted()
+        gate.recordingStarted("recording-3")
         assertFalse(gate.finishRecovery(scan))
         assertTrue(gate.isRecordingActive())
     }
@@ -51,7 +51,7 @@ class RecordingRecoveryGateTest {
     fun staleScanDoesNotPublishInactiveState() {
         val gate = RecordingRecoveryGate()
         val scan = gate.beginRecovery()!!
-        gate.recordingStarted()
+        gate.recordingStarted("recording-4")
         var published = false
         assertFalse(gate.finishRecovery(scan) { published = true })
         assertFalse(published)
@@ -64,15 +64,25 @@ class RecordingRecoveryGateTest {
         var published = false
         assertTrue(gate.finishRecovery(scan) { published = true })
         assertTrue(published)
-        gate.recordingStarted()
+        gate.recordingStarted("recording-5")
         assertTrue(gate.isRecordingActive())
+    }
+
+    @Test
+    fun recoveryCanIdentifyAndSkipTheLiveRecordingSidecar() {
+        val gate = RecordingRecoveryGate()
+        gate.recordingStarted("live-id")
+        assertTrue(gate.isCurrentRecording("live-id"))
+        assertFalse(gate.isCurrentRecording("orphan-id"))
+        gate.recordingStopped()
+        assertFalse(gate.isCurrentRecording("live-id"))
     }
 
     @Test
     fun aNewScanCanRunAfterRecordingLifecycleChanges() {
         val gate = RecordingRecoveryGate()
         val stale = gate.beginRecovery()!!
-        gate.recordingStarted()
+        gate.recordingStarted("recording-6")
         assertFalse(gate.finishRecovery(stale))
         gate.recordingStopped()
         val retry = gate.beginRecovery()
