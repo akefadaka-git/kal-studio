@@ -350,6 +350,8 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
                         (if (english) "Current section: " else "አሁን ያለው ክፍል፦ ") + plan.sections[currentSectionIndex].heading,
                         style = MaterialTheme.typography.titleSmall
                     )
+                } else if (elapsedMinutes >= plan.introductionMinutes + plan.sections.sumOf { it.minutes } && remainingSeconds > 0) {
+                    Text(if (english) "Current section: Conclusion" else "አሁን ያለው ክፍል፦ መደምደሚያ", style = MaterialTheme.typography.titleSmall)
                 } else if (remainingSeconds == 0) {
                     Text(if (english) "Target time reached. Conclude the message." else "የታለመው ጊዜ ደርሷል። ስብከቱን ይደምድሙ።", color = MaterialTheme.colorScheme.error)
                 }
@@ -374,6 +376,7 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("${index + 1}. ${section.heading}", style = MaterialTheme.typography.titleMedium)
                     Text("${section.minutes} min", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+                    if (section.purpose.isNotBlank()) Text(section.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (section.mainReference.isNotBlank()) Text(section.mainReference, style = MaterialTheme.typography.titleSmall)
                     if (section.mainVerseText.isNotBlank()) Text(section.mainVerseText, style = MaterialTheme.typography.bodyMedium)
                     if (section.supportingReferences.isNotBlank()) Text((if (english) "Also read: " else "ተጨማሪ ንባብ፦ ") + section.supportingReferences)
