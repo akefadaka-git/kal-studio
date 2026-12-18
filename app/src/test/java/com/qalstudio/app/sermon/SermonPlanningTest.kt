@@ -20,7 +20,7 @@ class SermonPlanningTest {
         SermonTemplateCatalog.templates.forEach { template ->
             val plan = SermonTemplateCatalog.createPlan(template.id, 40)
             assertTrue(plan.sections.size >= 4)
-            assertEquals(34, plan.sections.sumOf { it.minutes })
+            assertEquals(34, plan.introductionMinutes + plan.sections.sumOf { it.minutes } + plan.conclusionMinutes)
             assertTrue(plan.sections.all { it.heading.isNotBlank() && it.purpose.isNotBlank() && it.minutes > 0 })
         }
     }
@@ -30,7 +30,7 @@ class SermonPlanningTest {
         val blank = SermonTemplateCatalog.createBlankPlan(40)
         assertEquals("blank", blank.templateId)
         assertEquals(34, blank.targetMinutes)
-        assertEquals(34, blank.sections.sumOf { it.minutes })
+        assertEquals(34, blank.introductionMinutes + blank.sections.sumOf { it.minutes } + blank.conclusionMinutes)
         assertTrue(blank.sections.all { it.mainReference.isEmpty() && it.contextNotes.isEmpty() && it.mainPoints.isEmpty() })
     }
 
