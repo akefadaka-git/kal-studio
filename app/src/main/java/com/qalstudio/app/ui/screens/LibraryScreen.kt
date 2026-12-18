@@ -327,7 +327,7 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
     val pendingRestore = restoreUri
     if (pendingRestore != null && !passwordDialog && pendingPassphrase.isNotEmpty()) {
         AlertDialog(
-            onDismissRequest = { restoreUri = null },
+            onDismissRequest = { restoreUri = null; pendingPassphrase = "" },
             title = { Text(if (english) "Replace local data?" else "የአሁኑ ውሂብ ይተካ?") },
             text = { Text(if (english)
                 "Restoring replaces sermons, Bible editions, study notes, bookmarks, highlights and recordings on this device."
@@ -353,7 +353,7 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
                 }) { Text(if (english) "Replace and restore" else "ተካና መልስ") }
             },
             dismissButton = {
-                TextButton(onClick = { restoreUri = null }) { Text(if (english) "Cancel" else "ይቅር") }
+                TextButton(onClick = { restoreUri = null; pendingPassphrase = "" }) { Text(if (english) "Cancel" else "ይቅር") }
             }
         )
     }
