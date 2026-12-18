@@ -75,6 +75,7 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
     var pendingPassphrase by remember { mutableStateOf("") }
     val backupArchive = remember(context, database) { KalBackupArchive(context, database) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) pendingPassphrase = ""
         if (uri != null) scope.launch {
             runCatching {
                 val stream = context.contentResolver.openOutputStream(uri)
@@ -324,7 +325,7 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
     }
 
     val pendingRestore = restoreUri
-    if (pendingRestore != null) {
+    if (pendingRestore != null && !passwordDialog && pendingPassphrase.isNotEmpty()) {
         AlertDialog(
             onDismissRequest = { restoreUri = null },
             title = { Text(if (english) "Replace local data?" else "የአሁኑ ውሂብ ይተካ?") },
