@@ -188,7 +188,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
         }
 
         SermonField(plan.title, { persistPlan(plan.copy(title = it)) }, if (english) "Sermon title" else "የስብከት ርዕስ")
-        ScriptureReferenceField(plan.mainPassage, { persistPlan(plan.copy(mainPassage = it)) }, if (english) "Main Bible passage (e.g. John 15:1-8)" else "ዋና የመጽሐፍ ቅዱስ ክፍል", english, bibleDao, licensedTranslations)
+        ScriptureReferenceField(plan.mainPassage, { persistPlan(plan.copy(mainPassage = it, mainPassageText = "")) }, if (english) "Main Bible passage (e.g. John 15:1-8)" else "ዋና የመጽሐፍ ቅዱስ ክፍል", english, bibleDao, licensedTranslations) { text -> persistPlan(plan.copy(mainPassageText = text)) }
         SermonField(plan.audience, { persistPlan(plan.copy(audience = it)) }, if (english) "Audience / occasion" else "አድማጭ / የስብከት አጋጣሚ")
         SermonField(plan.purpose, { persistPlan(plan.copy(purpose = it)) }, if (english) "Sermon purpose" else "የስብከቱ ዓላማ", minLines = 2)
         SermonField(plan.centralTruth, { persistPlan(plan.copy(centralTruth = it)) }, if (english) "Big idea / central biblical truth" else "ዋና ሐሳብ / የመጽሐፍ ቅዱስ እውነት", minLines = 2)
@@ -243,8 +243,8 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                     Text("${index + 1}. ${section.heading} · ${section.minutes} min", style = MaterialTheme.typography.titleSmall)
                     SermonField(section.heading, { value -> persistPlan(plan.updateSection(index) { copy(heading = value) }) }, if (english) "Section heading" else "የክፍሉ ርዕስ")
                     SermonField(section.purpose, { value -> persistPlan(plan.updateSection(index) { copy(purpose = value) }) }, if (english) "Section purpose" else "የክፍሉ ዓላማ", minLines = 2)
-                    ScriptureReferenceField(section.mainReference, { value -> persistPlan(plan.updateSection(index) { copy(mainReference = value) }) }, if (english) "Main Scripture reference" else "ዋና የመጽሐፍ ቅዱስ ማጣቀሻ", english, bibleDao, licensedTranslations)
-                    ScriptureReferenceField(section.supportingReferences, { value -> persistPlan(plan.updateSection(index) { copy(supportingReferences = value) }) }, if (english) "Supporting references (separate with ;)" else "ተጨማሪ ማጣቀሻዎች (በ ; ይለዩ)", english, bibleDao, licensedTranslations)
+                    ScriptureReferenceField(section.mainReference, { value -> persistPlan(plan.updateSection(index) { copy(mainReference = value, mainVerseText = "") }) }, if (english) "Main Scripture reference" else "ዋና የመጽሐፍ ቅዱስ ማጣቀሻ", english, bibleDao, licensedTranslations) { text -> persistPlan(plan.updateSection(index) { copy(mainVerseText = text) }) }
+                    ScriptureReferenceField(section.supportingReferences, { value -> persistPlan(plan.updateSection(index) { copy(supportingReferences = value, supportingVerseText = "") }) }, if (english) "Supporting references (separate with ;)" else "ተጨማሪ ማጣቀሻዎች (በ ; ይለዩ)", english, bibleDao, licensedTranslations) { text -> persistPlan(plan.updateSection(index) { copy(supportingVerseText = text) }) }
                     SermonField(section.contextNotes, { value -> persistPlan(plan.updateSection(index) { copy(contextNotes = value) }) }, if (english) "Verse explanation and context notes" else "የቁጥሩ ማብራሪያና የአውድ ማስታወሻ", minLines = 3)
                     SermonField(section.mainPoints, { value -> persistPlan(plan.updateSection(index) { copy(mainPoints = value) }) }, if (english) "Main points / evidence from the text" else "ዋና ነጥቦች / ከጽሑፉ የተገኙ ማስረጃዎች", minLines = 3)
                     SermonField(section.application, { value -> persistPlan(plan.updateSection(index) { copy(application = value) }) }, if (english) "Application and response" else "ተግባራዊ አተገባበርና ምላሽ", minLines = 2)
@@ -323,6 +323,7 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
         Text(if (english) "PREACHING DELIVERY OUTLINE" else "የስብከት ማቅረቢያ አወቃቀር", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
         Text(plan.title.ifBlank { if (english) "Untitled sermon" else "ርዕስ ያልተሰጠው ስብከት" }, style = MaterialTheme.typography.headlineSmall)
         Text(plan.mainPassage, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
+        if (plan.mainPassageText.isNotBlank()) Text(plan.mainPassageText, style = MaterialTheme.typography.bodyMedium)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(if (english) "TIME TARGET" else "የጊዜ ግብ", style = MaterialTheme.typography.labelLarge)
@@ -372,7 +373,9 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
                     Text("${index + 1}. ${section.heading}", style = MaterialTheme.typography.titleMedium)
                     Text("${section.minutes} min", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
                     if (section.mainReference.isNotBlank()) Text(section.mainReference, style = MaterialTheme.typography.titleSmall)
+                    if (section.mainVerseText.isNotBlank()) Text(section.mainVerseText, style = MaterialTheme.typography.bodyMedium)
                     if (section.supportingReferences.isNotBlank()) Text((if (english) "Also read: " else "ተጨማሪ ንባብ፦ ") + section.supportingReferences)
+                    if (section.supportingVerseText.isNotBlank()) Text(section.supportingVerseText, style = MaterialTheme.typography.bodySmall)
                     if (section.contextNotes.isNotBlank()) Text(section.contextNotes)
                     if (section.mainPoints.isNotBlank()) Text(section.mainPoints)
                     if (section.application.isNotBlank()) Text(section.application)
@@ -405,7 +408,8 @@ private fun ScriptureReferenceField(
     label: String,
     english: Boolean,
     bibleDao: BibleDao,
-    translations: List<BibleTranslationEntity>
+    translations: List<BibleTranslationEntity>,
+    onVerified: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     var verification by remember(value) { mutableStateOf("") }
@@ -457,6 +461,7 @@ private fun ScriptureReferenceField(
                                 }
                             }
                             resolvedText = output.joinToString(System.lineSeparator() + System.lineSeparator())
+                            if (errors.isEmpty() && resolvedText.isNotBlank()) onVerified(resolvedText)
                             verification = when {
                                 errors.isNotEmpty() && output.isNotEmpty() -> (if (english) "Verified some references in ${translation.displayName}; not found or invalid: " else "${translation.displayName} ውስጥ አንዳንድ ማጣቀሻዎች ተረጋግጠዋል፤ ያልተገኙ/ልክ ያልሆኑ፦ ") + errors.joinToString()
                                 errors.isNotEmpty() -> (if (english) "Could not verify: " else "ማረጋገጥ አልተቻለም፦ ") + errors.joinToString()
