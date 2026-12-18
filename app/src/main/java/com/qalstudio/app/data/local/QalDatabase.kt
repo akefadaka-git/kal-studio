@@ -76,7 +76,8 @@ data class BibleVerseEntity(
     val bookOrder: Int,
     val chapter: Int,
     val verseNumber: Int,
-    @ColumnInfo(name = "text") val text: String
+    @ColumnInfo(defaultValue = "0") val verseEndNumber: Int = verseNumber,
+    @ColumnInfo(name = "text") val text
 )
 
 @Fts4(contentEntity = BibleVerseEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
@@ -134,9 +135,14 @@ interface BibleDao {
         require(verses.isNotEmpty() && verses.all { it.translationId == translation.id }) {
             "The package must contain verses for the selected translation."
         }
-        val references = verses.map { Triple(it.bookCode, it.chapter, it.verseNumber) }
-        require(references.distinct().size == references.size) {
-            "The translation package contains duplicate verse references."
+        require(verses.all { it.verseNumber > 0 && it.verseEndNumber >= it.verseNumber }) {
+            "Verse ranges must have positive start numbers and end at or after their start."
+        }
+        verses.groupBy { it.bookCode to it.chapter }.values.forEach { chapterVerses ->
+            val ordered = chapterVerses.sortedBy { it.verseNumber }
+            require(ordered.zipWithNext().all { (current, next) -> current.verseEndNumber < next.verseNumber }) {
+                "The translation package contains duplicate or overlapping verse ranges."
+            }
         }
         deleteVersesForTranslation(translation.id)
         addTranslation(translation)
@@ -166,7 +172,7 @@ interface BibleDao {
         BibleVerseEntity::class,
         BibleVerseSearchEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class QalDatabase : RoomDatabase() {
@@ -182,7 +188,7 @@ abstract class QalDatabase : RoomDatabase() {
                 context.applicationContext,
                 QalDatabase::class.java,
                 "qal-studio.db"
-            ).addMigrations(MIGRATION_1_2).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
         }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -197,6 +203,13 @@ abstract class QalDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE bible_translations ADD COLUMN rightsStatus TEXT NOT NULL DEFAULT 'UNVERIFIED'")
                 db.execSQL("UPDATE bible_translations SET rightsVerified = 0, rightsStatus = 'LEGACY_UNVERIFIED'")
                 db.execSQL("UPDATE bible_translations SET publisher = 'United Bible Societies', licenseName = 'Non-commercial use with required copyright statement', licenseUrl = 'https://ebible.org/amh/copyright.htm', sourceUrl = 'https://ebible.org/amh/copyright.htm', sourceArchive = 'https://ebible.org/Scriptures/amh_usfm.zip', printedEdition = '1962 G.C.', digitalRevision = '2003', corpusScope = 'New Testament only', copyrightNotice = 'The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!' WHERE id = 'AMH_1962_NT'")
+            }
+        }
+
+        private val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE bible_verses ADD COLUMN verseEndNumber INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("UPDATE bible_verses SET verseEndNumber = verseNumber")
             }
         }
     }
