@@ -7,6 +7,7 @@ package com.qalstudio.app.audio
 internal class RecordingRecoveryGate {
     private var scanInFlight = false
     private var recordingActive = false
+    private var activeRecordingId: String? = null
     private var generation = 0L
 
     @Synchronized
@@ -17,15 +18,17 @@ internal class RecordingRecoveryGate {
     }
 
     @Synchronized
-    fun recordingStarted() {
+    fun recordingStarted(recordingId: String) {
         generation += 1
         recordingActive = true
+        activeRecordingId = recordingId
     }
 
     @Synchronized
     fun recordingStopped() {
         generation += 1
         recordingActive = false
+        activeRecordingId = null
     }
 
     /** Returns true only when this scan may safely publish an inactive state. */
@@ -43,6 +46,9 @@ internal class RecordingRecoveryGate {
         publishInactive()
         return true
     }
+
+    @Synchronized
+    fun isCurrentRecording(recordingId: String): Boolean = recordingActive && activeRecordingId == recordingId
 
     @Synchronized
     fun isRecordingActive(): Boolean = recordingActive
