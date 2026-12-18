@@ -80,6 +80,59 @@ data class BibleVerseEntity(
     @ColumnInfo(name = "text") val text: String
 )
 
+@Entity(
+    tableName = "bible_bookmarks",
+    indices = [Index(value = ["translationId", "bookOrder", "chapter", "verseNumber"]), Index("createdAt")]
+)
+data class BibleBookmarkEntity(
+    @PrimaryKey val id: String,
+    val translationId: String,
+    val bookCode: String,
+    val bookName: String,
+    val bookOrder: Int,
+    val chapter: Int,
+    val verseNumber: Int,
+    val verseEndNumber: Int,
+    val label: String,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "bible_highlights",
+    indices = [Index(value = ["translationId", "bookOrder", "chapter", "verseNumber"]), Index("createdAt")]
+)
+data class BibleHighlightEntity(
+    @PrimaryKey val id: String,
+    val translationId: String,
+    val bookCode: String,
+    val bookName: String,
+    val bookOrder: Int,
+    val chapter: Int,
+    val verseNumber: Int,
+    val verseEndNumber: Int,
+    val colorKey: String,
+    val createdAt: Long
+)
+
+@Entity(
+    tableName = "bible_study_notes",
+    indices = [Index(value = ["translationId", "bookOrder", "chapter", "verseNumber"]), Index("updatedAt")]
+)
+data class BibleStudyNoteEntity(
+    @PrimaryKey val id: String,
+    val translationId: String,
+    val bookCode: String,
+    val bookName: String,
+    val bookOrder: Int,
+    val chapter: Int,
+    val verseNumber: Int,
+    val verseEndNumber: Int,
+    val title: String,
+    val content: String,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
 data class BibleBookOption(
     val bookCode: String,
     val bookName: String,
@@ -223,21 +276,58 @@ interface BibleDao {
     ): List<BibleVerseEntity>
 }
 
+@Dao
+interface BibleStudyDao {
+    @Query("SELECT * FROM bible_bookmarks ORDER BY createdAt DESC")
+    fun observeBookmarks(): Flow<List<BibleBookmarkEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveBookmark(bookmark: BibleBookmarkEntity)
+
+    @Query("DELETE FROM bible_bookmarks WHERE id = :id")
+    suspend fun deleteBookmark(id: String)
+
+    @Query("SELECT * FROM bible_highlights ORDER BY createdAt DESC")
+    fun observeHighlights(): Flow<List<BibleHighlightEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveHighlight(highlight: BibleHighlightEntity)
+
+    @Query("DELETE FROM bible_highlights WHERE id = :id")
+    suspend fun deleteHighlight(id: String)
+
+    @Query("SELECT * FROM bible_study_notes ORDER BY updatedAt DESC")
+    fun observeNotes(): Flow<List<BibleStudyNoteEntity>>
+
+    @Query("SELECT * FROM bible_study_notes WHERE id = :id LIMIT 1")
+    suspend fun getNote(id: String): BibleStudyNoteEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveNote(note: BibleStudyNoteEntity)
+
+    @Query("DELETE FROM bible_study_notes WHERE id = :id")
+    suspend fun deleteNote(id: String)
+}
+
 @Database(
     entities = [
         SermonDraftEntity::class,
         AudioRecordingEntity::class,
         BibleTranslationEntity::class,
         BibleVerseEntity::class,
-        BibleVerseSearchEntity::class
+        BibleVerseSearchEntity::class,
+        BibleBookmarkEntity::class,
+        BibleHighlightEntity::class,
+        BibleStudyNoteEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class QalDatabase : RoomDatabase() {
     abstract fun sermonDao(): SermonDao
     abstract fun audioRecordingDao(): AudioRecordingDao
     abstract fun bibleDao(): BibleDao
+    abstract fun bibleStudyDao(): BibleStudyDao
 
     companion object {
         @Volatile private var instance: QalDatabase? = null
@@ -247,7 +337,7 @@ abstract class QalDatabase : RoomDatabase() {
                 context.applicationContext,
                 QalDatabase::class.java,
                 "qal-studio.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -269,6 +359,66 @@ abstract class QalDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE bible_verses ADD COLUMN verseEndNumber INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("UPDATE bible_verses SET verseEndNumber = verseNumber")
+            }
+        }
+
+        internal val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bible_bookmarks (
+                        id TEXT NOT NULL,
+                        translationId TEXT NOT NULL,
+                        bookCode TEXT NOT NULL,
+                        bookName TEXT NOT NULL,
+                        bookOrder INTEGER NOT NULL,
+                        chapter INTEGER NOT NULL,
+                        verseNumber INTEGER NOT NULL,
+                        verseEndNumber INTEGER NOT NULL,
+                        label TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        PRIMARY KEY(id)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bible_bookmarks_translationId_bookOrder_chapter_verseNumber ON bible_bookmarks (translationId, bookOrder, chapter, verseNumber)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bible_bookmarks_createdAt ON bible_bookmarks (createdAt)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bible_highlights (
+                        id TEXT NOT NULL,
+                        translationId TEXT NOT NULL,
+                        bookCode TEXT NOT NULL,
+                        bookName TEXT NOT NULL,
+                        bookOrder INTEGER NOT NULL,
+                        chapter INTEGER NOT NULL,
+                        verseNumber INTEGER NOT NULL,
+                        verseEndNumber INTEGER NOT NULL,
+                        colorKey TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        PRIMARY KEY(id)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bible_highlights_translationId_bookOrder_chapter_verseNumber ON bible_highlights (translationId, bookOrder, chapter, verseNumber)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bible_highlights_createdAt ON bible_highlights (createdAt)")
+
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS bible_study_notes (
+                        id TEXT NOT NULL,
+                        translationId TEXT NOT NULL,
+                        bookCode TEXT NOT NULL,
+                        bookName TEXT NOT NULL,
+                        bookOrder INTEGER NOT NULL,
+                        chapter INTEGER NOT NULL,
+                        verseNumber INTEGER NOT NULL,
+                        verseEndNumber INTEGER NOT NULL,
+                        title TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        createdAt INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(id)
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bible_study_notes_translationId_bookOrder_chapter_verseNumber ON bible_study_notes (translationId, bookOrder, chapter, verseNumber)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_bible_study_notes_updatedAt ON bible_study_notes (updatedAt)")
             }
         }
     }
