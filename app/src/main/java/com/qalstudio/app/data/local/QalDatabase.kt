@@ -80,6 +80,12 @@ data class BibleVerseEntity(
     @ColumnInfo(name = "text") val text: String
 )
 
+data class BibleBookOption(
+    val bookCode: String,
+    val bookName: String,
+    val bookOrder: Int
+)
+
 @Fts4(contentEntity = BibleVerseEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
 @Entity(tableName = "bible_verse_search")
 data class BibleVerseSearchEntity(
@@ -140,6 +146,29 @@ interface BibleDao {
 
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId ORDER BY bookOrder, chapter, verseNumber")
     suspend fun getVersesForTranslation(translationId: String): List<BibleVerseEntity>
+
+    @Query("""
+        SELECT DISTINCT bookCode, bookName, bookOrder
+        FROM bible_verses
+        WHERE translationId = :translationId
+        ORDER BY bookOrder
+    """)
+    suspend fun getBooks(translationId: String): List<BibleBookOption>
+
+    @Query("""
+        SELECT DISTINCT chapter
+        FROM bible_verses
+        WHERE translationId = :translationId AND bookCode = :bookCode
+        ORDER BY chapter
+    """)
+    suspend fun getChapters(translationId: String, bookCode: String): List<Int>
+
+    @Query("""
+        SELECT * FROM bible_verses
+        WHERE translationId = :translationId AND bookCode = :bookCode AND chapter = :chapter
+        ORDER BY verseNumber
+    """)
+    suspend fun getChapter(translationId: String, bookCode: String, chapter: Int): List<BibleVerseEntity>
 
     @Query("""
         SELECT * FROM bible_verses
