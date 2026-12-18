@@ -4,6 +4,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.media.MediaRecorder
 import android.os.Build
@@ -14,19 +15,19 @@ import com.qalstudio.app.data.local.QalDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.Properties
 import java.util.UUID
 
 class RecordingService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var recorder: MediaRecorder? = null
     private var output: File? = null
+    private var sidecar: File? = null
     private var startedAt = 0L
     private var id: String? = null
 
@@ -35,7 +36,13 @@ class RecordingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_START -> begin()
-            ACTION_STOP -> finishRecording()
+            ACTION_STOP -> finishRecording(startId)
+            else -> {
+                // A killed recorder cannot resume its microphone stream. Recover its
+                // durable partial file instead of pretending that recording resumed.
+                recoverPending(applicationContext)
+                stopSelf(startId)
+            }
         }
         return START_NOT_STICKY
     }
@@ -49,6 +56,12 @@ class RecordingService : Service() {
             id = UUID.randomUUID().toString()
             startedAt = System.currentTimeMillis()
             output = File(directory, "${id}.m4a")
+            sidecar = File(directory, "${id}.meta").also { marker ->
+                Properties().apply {
+                    setProperty("id", id!!)
+                    setProperty("startedAt", startedAt.toString())
+                }.store(marker.outputStream(), "QAL Studio recording recovery metadata")
+            }
             val instance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 MediaRecorder(this)
             } else {
@@ -64,42 +77,91 @@ class RecordingService : Service() {
             instance.setOutputFile(output!!.absolutePath)
             instance.prepare()
             instance.start()
+            setRecordingState(true)
         } catch (_: Exception) {
             release()
+            persistPartialAsRecovered()
             stopForeground(STOP_FOREGROUND_REMOVE)
+            setRecordingState(false)
             stopSelf()
         }
     }
 
-    private fun finishRecording() {
-        val active = recorder ?: return
+    private fun finishRecording(startId: Int) {
+        val active = recorder
+        if (active == null) {
+            setRecordingState(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf(startId)
+            return
+        }
         val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
         try {
             active.stop()
-            active.release()
-            recorder = null
+            release()
+            setRecordingState(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
             val file = output
             val recordingId = id
             if (file != null && recordingId != null && file.exists() && file.length() > 0L) {
+                val createdAt = startedAt
                 scope.launch {
-                    val label = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(startedAt))
-                    QalDatabase.get(this@RecordingService).audioRecordingDao().insert(
-                        AudioRecordingEntity(recordingId, "Recording $label", file.absolutePath, duration, startedAt)
-                    )
-                    stopSelf()
+                    runCatching {
+                        val label = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(createdAt))
+                        QalDatabase.get(applicationContext).audioRecordingDao().insert(
+                            AudioRecordingEntity(recordingId, "Recording $label", file.absolutePath, duration, createdAt)
+                        )
+                        sidecar?.delete()
+                    }.onFailure {
+                        // Keep the sidecar so the next app launch can recover the file.
+                    }
+                    stopSelfResult(startId)
                 }
-            } else stopSelf()
+            } else {
+                sidecar?.delete()
+                stopSelf(startId)
+            }
         } catch (_: RuntimeException) {
             release()
-            output?.delete()
-            stopSelf()
+            setRecordingState(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            persistPartialAsRecovered(startId)
         }
-        stopForeground(STOP_FOREGROUND_REMOVE)
+    }
+
+    private fun persistPartialAsRecovered(startId: Int? = null) {
+        val file = output
+        val recordingId = id
+        val createdAt = startedAt
+        if (file == null || recordingId == null || !file.exists() || file.length() == 0L) {
+            sidecar?.delete()
+            startId?.let { stopSelfResult(it) } ?: stopSelf()
+            return
+        }
+        val duration = (System.currentTimeMillis() - createdAt).coerceAtLeast(0L)
+        scope.launch {
+            runCatching {
+                QalDatabase.get(applicationContext).audioRecordingDao().insert(
+                    AudioRecordingEntity(recordingId, "Recovered recording", file.absolutePath, duration, createdAt, "recovered")
+                )
+                sidecar?.delete()
+            }
+            startId?.let { stopSelfResult(it) } ?: stopSelf()
+        }
     }
 
     private fun release() {
         try { recorder?.release() } catch (_: Exception) { }
         recorder = null
+    }
+
+    private fun setRecordingState(active: Boolean) {
+        getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, active).apply()
+        sendBroadcast(
+            Intent(ACTION_STATE_CHANGED)
+                .setPackage(packageName)
+                .putExtra(EXTRA_ACTIVE, active)
+        )
     }
 
     private fun createChannel() {
@@ -118,32 +180,57 @@ class RecordingService : Service() {
             .build()
 
     override fun onDestroy() {
-        if (recorder != null) {
-            try {
-                recorder?.stop()
-                val file = output
-                val recordingId = id
-                if (file != null && recordingId != null && file.exists() && file.length() > 0L) {
-                    val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
-                    runBlocking(Dispatchers.IO) {
-                        QalDatabase.get(this@RecordingService).audioRecordingDao().insert(
-                            AudioRecordingEntity(recordingId, "Recovered recording", file.absolutePath, duration, startedAt, "recovered")
-                        )
-                    }
-                }
-            } catch (_: Exception) {
-                output?.delete()
-            }
+        val active = recorder
+        if (active != null) {
+            try { active.stop() } catch (_: Exception) { }
             release()
+            persistPartialAsRecovered()
         }
-        scope.cancel()
+        setRecordingState(false)
         super.onDestroy()
     }
 
     companion object {
         const val ACTION_START = "com.qalstudio.app.audio.START"
         const val ACTION_STOP = "com.qalstudio.app.audio.STOP"
+        const val ACTION_STATE_CHANGED = "com.qalstudio.app.audio.STATE_CHANGED"
+        const val EXTRA_ACTIVE = "recording_active"
         private const val CHANNEL_ID = "qal_recording"
         private const val NOTIFICATION_ID = 4102
+        private const val PREFERENCES = "qal_recording_state"
+        private const val KEY_ACTIVE = "active"
+        private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        @Volatile private var recoveryScheduled = false
+
+        fun recoverPending(context: Context) {
+            synchronized(this) {
+                if (recoveryScheduled) return
+                recoveryScheduled = true
+            }
+            val appContext = context.applicationContext
+            recoveryScope.launch {
+                val directory = File(appContext.filesDir, "recordings")
+                directory.listFiles { file -> file.extension == "meta" }.orEmpty().forEach { marker ->
+                    runCatching {
+                        val properties = Properties().apply { marker.inputStream().use(::load) }
+                        val recordingId = properties.getProperty("id") ?: marker.nameWithoutExtension
+                        val createdAt = properties.getProperty("startedAt")?.toLongOrNull() ?: marker.lastModified()
+                        val audio = File(directory, "$recordingId.m4a")
+                        if (audio.exists() && audio.length() > 0L) {
+                            val duration = (System.currentTimeMillis() - createdAt).coerceAtLeast(0L)
+                            QalDatabase.get(appContext).audioRecordingDao().insert(
+                                AudioRecordingEntity(recordingId, "Recovered recording", audio.absolutePath, duration, createdAt, "recovered")
+                            )
+                        }
+                        marker.delete()
+                    }
+                }
+                appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                    .edit().putBoolean(KEY_ACTIVE, false).apply()
+                appContext.sendBroadcast(
+                    Intent(ACTION_STATE_CHANGED).setPackage(appContext.packageName).putExtra(EXTRA_ACTIVE, false)
+                )
+            }
+        }
     }
 }
