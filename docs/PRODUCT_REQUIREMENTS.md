@@ -51,7 +51,7 @@ Kal Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 
 ## AMH_1962 translation scope
 - Canonical internal ID: `AMH_1962`.
-- Display title: `መጽሐፍ ቅዱስ — አዲስ ኪዳን (1954 ዓ.ም.)`.
+- Display title: `አዲስ ኪዳን — 1954 ዓ.ም.`.
 - Language: Amharic (`am`).
 - Printed edition: United Bible Societies, 1962 እ.አ.አ.
 - Digital revision: 2003.
