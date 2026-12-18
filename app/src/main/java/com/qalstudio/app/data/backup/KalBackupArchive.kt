@@ -74,6 +74,7 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
             val index = manifest.getJSONArray("recordings")
             require(index.length() == snapshot.audioRecordings.size) { "Recording index does not match database." }
             val targetDir = File(context.filesDir, "recordings").apply { mkdirs() }
+            val previousAudioPaths = database.backupDao().createSnapshot().audioRecordings.map { File(it.filePath).canonicalFile }
             val paths = mutableMapOf<String, String>()
             for (i in 0 until index.length()) {
                 val item = index.getJSONObject(i)
@@ -95,6 +96,9 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
                 it.copy(filePath = paths.getValue(it.id))
             })
             database.backupDao().replaceAll(restored)
+            previousAudioPaths.filter { old ->
+                old.toPath().startsWith(targetDir.canonicalFile.toPath()) && installed.none { it.canonicalFile == old }
+            }.forEach { old -> runCatching { old.delete() } }
             Result(count(restored), restored.audioRecordings.size, bytes.size.toLong())
         } catch (failure: Exception) {
             installed.forEach { runCatching { it.delete() } }
@@ -106,11 +110,13 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
 
     private fun extract(input: InputStream, root: File) {
         var total = 0L
+        val seenEntries = mutableSetOf<String>()
         ZipInputStream(input.buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
                 require(!entry.isDirectory && (entry.name == DATABASE_ENTRY || entry.name == MANIFEST_ENTRY ||
                     AUDIO_ENTRY.matches(entry.name))) { "Unexpected backup archive entry." }
+                require(seenEntries.add(entry.name)) { "Backup contains duplicate archive entries." }
                 val target = File(root, entry.name).canonicalFile
                 require(target.toPath().startsWith(root.canonicalFile.toPath())) { "Unsafe archive path." }
                 target.parentFile?.mkdirs()
