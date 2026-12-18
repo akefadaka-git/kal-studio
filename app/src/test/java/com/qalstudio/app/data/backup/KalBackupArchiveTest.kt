@@ -20,6 +20,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class KalBackupArchiveTest {
+    private companion object { const val TEST_PASSPHRASE = "kal-studio-test-passphrase" }
     private val context: Context get() = ApplicationProvider.getApplicationContext()
 
     private fun database() = Room.inMemoryDatabaseBuilder(context, QalDatabase::class.java)
@@ -62,12 +63,12 @@ class KalBackupArchiveTest {
             )))
             val output = ByteArrayOutputStream()
             val archive = KalBackupArchive(context, db)
-            val exported = archive.export(output)
+            val exported = archive.export(output, TEST_PASSPHRASE.toCharArray())
             assertEquals(7, exported.records)
             assertEquals(1, exported.recordings)
 
             db.backupDao().replaceAll(KalBackupSnapshot(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()))
-            val restored = archive.restore(ByteArrayInputStream(output.toByteArray()))
+            val restored = archive.restore(ByteArrayInputStream(output.toByteArray()), TEST_PASSPHRASE.toCharArray())
             assertEquals(7, restored.records)
             assertEquals(1, restored.recordings)
             assertEquals("Grace", db.sermonDao().getDraft("sermon-1")?.title)
@@ -84,13 +85,49 @@ class KalBackupArchiveTest {
         }
     }
 
+
+    @Test
+    fun wrongPasswordAndModifiedCiphertextNeverReplaceExistingRows() = runBlocking {
+        val db = database()
+        val recordingDirectory = File(context.filesDir, "recordings").apply { mkdirs() }
+        val audio = File(recordingDirectory, "recording-2.m4a").apply { writeBytes(byteArrayOf(9, 8, 7)) }
+        try {
+            db.backupDao().replaceAll(snapshot(listOf(
+                AudioRecordingEntity("recording-2", "Existing audio", audio.absolutePath, 3000L, 50L)
+            )))
+            val archive = KalBackupArchive(context, db)
+            val bytes = ByteArrayOutputStream().also {
+                archive.export(it, TEST_PASSPHRASE.toCharArray())
+            }.toByteArray()
+            assertFalse(bytes.take(4).toByteArray().contentEquals(byteArrayOf(0x50, 0x4b, 0x03, 0x04)))
+
+            val wrongPassword = runCatching {
+                archive.restore(ByteArrayInputStream(bytes), "incorrect-password".toCharArray())
+            }
+            assertTrue(wrongPassword.isFailure)
+            assertEquals("Grace", db.sermonDao().getDraft("sermon-1")?.title)
+            assertEquals("Existing audio", db.audioRecordingDao().observeRecordings().first().single().title)
+
+            val corrupted = bytes.copyOf().apply { this[this.lastIndex] = (this.last().toInt() xor 0x01).toByte() }
+            val tampered = runCatching {
+                archive.restore(ByteArrayInputStream(corrupted), TEST_PASSPHRASE.toCharArray())
+            }
+            assertTrue(tampered.isFailure)
+            assertEquals("Grace", db.sermonDao().getDraft("sermon-1")?.title)
+            assertEquals("Existing audio", db.audioRecordingDao().observeRecordings().first().single().title)
+        } finally {
+            db.close()
+            recordingDirectory.listFiles()?.forEach { it.delete() }
+        }
+    }
+
     @Test
     fun invalidArchiveDoesNotReplaceExistingRows() = runBlocking {
         val db = database()
         try {
             db.backupDao().replaceAll(snapshot())
             val archive = KalBackupArchive(context, db)
-            val failure = runCatching { archive.restore(ByteArrayInputStream("not a zip archive".toByteArray())) }
+            val failure = runCatching { archive.restore(ByteArrayInputStream("not a zip archive".toByteArray()), TEST_PASSPHRASE.toCharArray()) }
             assertTrue(failure.isFailure)
             assertEquals("Grace", db.sermonDao().getDraft("sermon-1")?.title)
             assertEquals(1, db.bibleStudyDao().observeNotes().first().size)
