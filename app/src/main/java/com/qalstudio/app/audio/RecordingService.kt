@@ -77,6 +77,7 @@ class RecordingService : Service() {
             instance.setOutputFile(output!!.absolutePath)
             instance.prepare()
             instance.start()
+            recoveryGate.recordingStarted()
             setRecordingState(true)
         } catch (_: Exception) {
             release()
@@ -156,6 +157,7 @@ class RecordingService : Service() {
     }
 
     private fun setRecordingState(active: Boolean) {
+        if (!active) recoveryGate.recordingStopped()
         getSharedPreferences(PREFERENCES, MODE_PRIVATE).edit().putBoolean(KEY_ACTIVE, active).apply()
         sendBroadcast(
             Intent(ACTION_STATE_CHANGED)
@@ -200,36 +202,42 @@ class RecordingService : Service() {
         private const val PREFERENCES = "qal_recording_state"
         private const val KEY_ACTIVE = "active"
         private val recoveryScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        @Volatile private var recoveryScheduled = false
+        private val recoveryGate = RecordingRecoveryGate()
 
         fun recoverPending(context: Context) {
-            synchronized(this) {
-                if (recoveryScheduled) return
-                recoveryScheduled = true
-            }
+            val generation = recoveryGate.beginRecovery() ?: return
             val appContext = context.applicationContext
             recoveryScope.launch {
-                val directory = File(appContext.filesDir, "recordings")
-                directory.listFiles { file -> file.extension == "meta" }.orEmpty().forEach { marker ->
-                    runCatching {
-                        val properties = Properties().apply { marker.inputStream().use(::load) }
-                        val recordingId = properties.getProperty("id") ?: marker.nameWithoutExtension
-                        val createdAt = properties.getProperty("startedAt")?.toLongOrNull() ?: marker.lastModified()
-                        val audio = File(directory, "$recordingId.m4a")
-                        if (audio.exists() && audio.length() > 0L) {
-                            val duration = (System.currentTimeMillis() - createdAt).coerceAtLeast(0L)
-                            QalDatabase.get(appContext).audioRecordingDao().insert(
-                                AudioRecordingEntity(recordingId, "Recovered recording", audio.absolutePath, duration, createdAt, "recovered")
-                            )
+                try {
+                    val directory = File(appContext.filesDir, "recordings")
+                    directory.listFiles { file -> file.extension == "meta" }.orEmpty().forEach { marker ->
+                        runCatching {
+                            val properties = Properties().apply { marker.inputStream().use(::load) }
+                            val recordingId = properties.getProperty("id") ?: marker.nameWithoutExtension
+                            val createdAt = properties.getProperty("startedAt")?.toLongOrNull() ?: marker.lastModified()
+                            val audio = File(directory, "$recordingId.m4a")
+                            if (audio.exists() && audio.length() > 0L) {
+                                val duration = (System.currentTimeMillis() - createdAt).coerceAtLeast(0L)
+                                QalDatabase.get(appContext).audioRecordingDao().insert(
+                                    AudioRecordingEntity(recordingId, "Recovered recording", audio.absolutePath, duration, createdAt, "recovered")
+                                )
+                                marker.delete()
+                            } else if (!audio.exists()) {
+                                marker.delete()
+                            }
                         }
-                        marker.delete()
+                    }
+                } finally {
+                    // A newer recording session owns state if its generation changed
+                    // while this scan was running. Never publish stale inactive state.
+                    if (recoveryGate.finishRecovery(generation)) {
+                        appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
+                            .edit().putBoolean(KEY_ACTIVE, false).apply()
+                        appContext.sendBroadcast(
+                            Intent(ACTION_STATE_CHANGED).setPackage(appContext.packageName).putExtra(EXTRA_ACTIVE, false)
+                        )
                     }
                 }
-                appContext.getSharedPreferences(PREFERENCES, Context.MODE_PRIVATE)
-                    .edit().putBoolean(KEY_ACTIVE, false).apply()
-                appContext.sendBroadcast(
-                    Intent(ACTION_STATE_CHANGED).setPackage(appContext.packageName).putExtra(EXTRA_ACTIVE, false)
-                )
             }
         }
     }
