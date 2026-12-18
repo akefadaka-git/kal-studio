@@ -382,7 +382,7 @@ private fun ScriptureReferenceField(
                     verification = if (english) "Import a licensed Bible translation to verify this reference." else "ማጣቀሻውን ለማረጋገጥ ፈቃድ ያለውን የመጽሐፍ ቅዱስ ትርጉም ያስገቡ።"
                 } else {
                     scope.launch {
-                        val references = value.split(';', ',', '\\n').map { it.trim() }.filter { it.isNotBlank() }
+                        val references = value.split(';', ',').map { it.trim() }.filter { it.isNotBlank() }
                         if (references.isEmpty()) {
                             verification = if (english) "Enter a reference first." else "መጀመሪያ ማጣቀሻ ያስገቡ።"
                         } else {
@@ -404,14 +404,14 @@ private fun ScriptureReferenceField(
                                         if (verses.isEmpty() || verses.first().verseNumber != start || verses.last().verseEndNumber < end) {
                                             errors += reference
                                         } else {
-                                            output += verses.joinToString("\\n") { verse ->
+                                            output += verses.joinToString(System.lineSeparator()) { verse ->
                                                 "${verse.bookName} ${verse.chapter}:${verse.verseNumber}  ${verse.text}"
                                             }
                                         }
                                     }
                                 }
                             }
-                            resolvedText = output.joinToString("\\n\\n")
+                            resolvedText = output.joinToString(System.lineSeparator() + System.lineSeparator())
                             verification = when {
                                 errors.isNotEmpty() && output.isNotEmpty() -> (if (english) "Verified some references in ${translation.displayName}; not found or invalid: " else "${translation.displayName} ውስጥ አንዳንድ ማጣቀሻዎች ተረጋግጠዋል፤ ያልተገኙ/ልክ ያልሆኑ፦ ") + errors.joinToString()
                                 errors.isNotEmpty() -> (if (english) "Could not verify: " else "ማረጋገጥ አልተቻለም፦ ") + errors.joinToString()
