@@ -30,9 +30,18 @@ internal class RecordingRecoveryGate {
 
     /** Returns true only when this scan may safely publish an inactive state. */
     @Synchronized
-    fun finishRecovery(token: Long): Boolean {
+    fun finishRecovery(token: Long): Boolean = finishRecovery(token) {}
+
+    /**
+     * Publishes inactive state while holding the same monitor used by
+     * recordingStarted(), so a new recording cannot be overwritten afterward.
+     */
+    @Synchronized
+    fun finishRecovery(token: Long, publishInactive: () -> Unit): Boolean {
         scanInFlight = false
-        return token == generation && !recordingActive
+        if (token != generation || recordingActive) return false
+        publishInactive()
+        return true
     }
 
     @Synchronized
