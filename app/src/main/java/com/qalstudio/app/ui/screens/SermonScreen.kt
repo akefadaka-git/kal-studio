@@ -164,13 +164,14 @@ internal object SermonDraftWriter {
     private val queue = Channel<Pair<Context, SermonDraftEntity>>(Channel.UNLIMITED)
     @Volatile private var initialized = false
     private val lastEnqueuedAt = mutableMapOf<String, Long>()
+    private val outboxLock = Any()
 
     init {
         scope.launch {
             for ((context, draft) in queue) {
                 try {
                     QalDatabase.get(context).sermonDao().saveIfNewer(draft)
-                    removeOutbox(context, draft.id)
+                    removeOutboxIfUnchanged(context, draft)
                 } catch (error: Exception) {
                     // The fsynced outbox file remains for replay on next launch.
                     android.util.Log.e("QAL_SERMON", "Draft remains in durable outbox: ${draft.id}", error)
@@ -202,20 +203,22 @@ internal object SermonDraftWriter {
         return queue.trySend(appContext to monotonicDraft).isSuccess
     }
 
-    internal fun persistOutbox(context: Context, draft: SermonDraftEntity): Boolean = runCatching {
-        val file = outboxFile(context, draft.id)
-        file.parentFile?.mkdirs()
-        val atomic = AtomicFile(file)
-        val output = atomic.startWrite()
-        try {
-            output.write(encode(draft).toByteArray(Charsets.UTF_8))
-            output.fd.sync()
-            atomic.finishWrite(output)
-        } catch (error: Exception) {
-            atomic.failWrite(output)
-            throw error
-        }
-    }.isSuccess
+    internal fun persistOutbox(context: Context, draft: SermonDraftEntity): Boolean = synchronized(outboxLock) {
+        runCatching {
+            val file = outboxFile(context, draft.id)
+            file.parentFile?.mkdirs()
+            val atomic = AtomicFile(file)
+            val output = atomic.startWrite()
+            try {
+                output.write(encode(draft).toByteArray(Charsets.UTF_8))
+                output.fd.sync()
+                atomic.finishWrite(output)
+            } catch (error: Exception) {
+                atomic.failWrite(output)
+                throw error
+            }
+        }.isSuccess
+    }
 
     internal fun pendingOutbox(context: Context): List<SermonDraftEntity> {
         val directory = File(context.filesDir, OUTBOX_DIRECTORY)
@@ -225,10 +228,19 @@ internal object SermonDraftWriter {
             }?.sortedBy { it.updatedAt } ?: emptyList()
     }
 
-    private fun removeOutbox(context: Context, id: String) {
-        val file = outboxFile(context, id)
-        AtomicFile(file).delete()
-    }
+    // A successful older Room write must never delete a newer edit that has
+    // already replaced the same draft's durable outbox snapshot.
+    internal fun removeOutboxIfUnchanged(context: Context, savedDraft: SermonDraftEntity): Boolean =
+        synchronized(outboxLock) {
+            runCatching {
+                val file = outboxFile(context, savedDraft.id)
+                if (!file.exists()) return@synchronized false
+                val current = decode(AtomicFile(file).openRead().bufferedReader().use { it.readText() })
+                if (current != savedDraft) return@synchronized false
+                AtomicFile(file).delete()
+                true
+            }.getOrDefault(false)
+        }
 
     private fun outboxFile(context: Context, id: String): File {
         val safeId = id.replace(Regex("[^A-Za-z0-9_-]"), "_")
