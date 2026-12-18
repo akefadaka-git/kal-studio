@@ -138,6 +138,22 @@ interface BibleDao {
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId ORDER BY bookOrder, chapter, verseNumber")
     suspend fun getVersesForTranslation(translationId: String): List<BibleVerseEntity>
 
+    @Query("""
+        SELECT * FROM bible_verses
+        WHERE translationId = :translationId
+          AND LOWER(bookName) = LOWER(:bookName)
+          AND chapter = :chapter
+          AND verseNumber BETWEEN :startVerse AND :endVerse
+        ORDER BY verseNumber
+    """)
+    suspend fun getVerseRange(
+        translationId: String,
+        bookName: String,
+        chapter: Int,
+        startVerse: Int,
+        endVerse: Int
+    ): List<BibleVerseEntity>
+
     @Transaction
     suspend fun installTranslation(translation: BibleTranslationEntity, verses: List<BibleVerseEntity>) {
         require(translation.licenseName.isNotBlank() && translation.licenseUrl.isNotBlank()) {
