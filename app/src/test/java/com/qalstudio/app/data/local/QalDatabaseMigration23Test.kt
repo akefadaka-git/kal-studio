@@ -100,7 +100,7 @@ class QalDatabaseMigration23Test {
                 "ON bible_verses(translationId, bookOrder, chapter, verseNumber)"
         )
         db.execSQL(
-            "CREATE VIRTUAL TABLE bible_verse_search USING FTS4(text, content='bible_verses', tokenize=unicode61)"
+            "CREATE VIRTUAL TABLE bible_verse_search USING FTS4(text, content=`bible_verses`, tokenize=unicode61)"
         )
         db.execSQL(
             "CREATE TRIGGER room_fts_content_sync_bible_verse_search_BEFORE_UPDATE BEFORE UPDATE ON bible_verses BEGIN " +
