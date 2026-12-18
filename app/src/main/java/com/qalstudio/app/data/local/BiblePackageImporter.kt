@@ -38,8 +38,14 @@ object ProtestantCanon66 {
                 "Testament mismatch for ${verse.bookCode}; expected ${canonical.testament}."
             }
         }
-        require(verses.map { it.bookCode to it.chapter to it.verseNumber }.distinct().size == verses.size) {
-            "Package contains duplicate verse references."
+        require(verses.all { it.verseNumber > 0 && it.verseEndNumber >= it.verseNumber }) {
+            "Package contains an invalid verse range."
+        }
+        verses.groupBy { it.bookCode to it.chapter }.values.forEach { chapterVerses ->
+            val ordered = chapterVerses.sortedBy { it.verseNumber }
+            require(ordered.zipWithNext().all { (current, next) -> current.verseEndNumber < next.verseNumber }) {
+                "Package contains duplicate or overlapping verse ranges."
+            }
         }
         val declaredScope = root.optJSONObject("translation")?.optString("scope").orEmpty()
         if (declaredScope == "New Testament only") {
@@ -65,6 +71,7 @@ object BiblePackageImporter {
                 bookOrder = v.getInt("bookOrder"),
                 chapter = v.getInt("chapter"),
                 verseNumber = v.getInt("verseNumber"),
+                verseEndNumber = v.optInt("verseEndNumber", v.getInt("verseNumber")),
                 text = v.getString("text")
             )
         }
@@ -72,8 +79,8 @@ object BiblePackageImporter {
         require(meta.optString("licenseName").isNotBlank() && meta.optString("licenseUrl").isNotBlank()) {
             "Package license metadata is required."
         }
-        require(verses.all { it.chapter > 0 && it.verseNumber > 0 && it.text.isNotBlank() }) {
-            "Bible verse records must have a valid chapter, verse number and text."
+        require(verses.all { it.chapter > 0 && it.verseNumber > 0 && it.verseEndNumber >= it.verseNumber && it.text.isNotBlank() }) {
+            "Bible verse records must have a valid chapter, verse range and text."
         }
         val archiveDigest = meta.optString("sourceArchiveSha256")
         require(archiveDigest.isBlank() || archiveDigest.matches(Regex("[a-fA-F0-9]{64}"))) {
