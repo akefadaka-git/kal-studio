@@ -28,7 +28,9 @@ data class SermonPlan(
     val purpose: String = "",
     val centralTruth: String = "",
     val introduction: String = "",
+    val introductionMinutes: Int = 0,
     val conclusion: String = "",
+    val conclusionMinutes: Int = 0,
     val sections: List<SermonSection> = emptyList(),
     val speakerNotes: String = ""
 )
@@ -65,11 +67,14 @@ object SermonTemplateCatalog {
     fun createBlankPlan(allowedMinutes: Int = 40): SermonPlan {
         val allowed = allowedMinutes.coerceAtLeast(1)
         val target = recommendedMinutes(allowed)
-        val minutes = allocateMinutes(target, listOf(1, 1, 1))
+        val timeParts = allocateMinutes(target, listOf(10, 80, 10))
+        val minutes = allocateMinutes(timeParts[1], listOf(1, 1, 1))
         return SermonPlan(
             templateId = "blank",
             allowedMinutes = allowed,
             targetMinutes = target,
+            introductionMinutes = timeParts[0],
+            conclusionMinutes = timeParts[2],
             sections = (1..3).map { index ->
                 SermonSection(
                     id = "blank-$index",
@@ -84,11 +89,14 @@ object SermonTemplateCatalog {
     fun createPlan(templateId: String, allowedMinutes: Int = 40): SermonPlan {
         val template = find(templateId)
         val target = recommendedMinutes(allowedMinutes)
-        val minutes = allocateMinutes(target, template.weights)
+        val timeParts = allocateMinutes(target, listOf(10, 80, 10))
+        val minutes = allocateMinutes(timeParts[1], template.weights)
         return SermonPlan(
             templateId = template.id,
             allowedMinutes = allowedMinutes.coerceAtLeast(1),
             targetMinutes = target,
+            introductionMinutes = timeParts[0],
+            conclusionMinutes = timeParts[2],
             sections = template.sectionHeadings.mapIndexed { index, heading ->
                 SermonSection(
                     id = "${template.id}-${index + 1}",
@@ -160,7 +168,9 @@ object SermonPlanCodec {
             .put("purpose", plan.purpose)
             .put("centralTruth", plan.centralTruth)
             .put("introduction", plan.introduction)
+            .put("introductionMinutes", plan.introductionMinutes)
             .put("conclusion", plan.conclusion)
+            .put("conclusionMinutes", plan.conclusionMinutes)
             .put("sections", sections)
             .put("speakerNotes", plan.speakerNotes)
             .toString()
@@ -180,7 +190,9 @@ object SermonPlanCodec {
             purpose = json.optString("purpose"),
             centralTruth = json.optString("centralTruth"),
             introduction = json.optString("introduction"),
+            introductionMinutes = json.optInt("introductionMinutes", 0).coerceAtLeast(0),
             conclusion = json.optString("conclusion"),
+            conclusionMinutes = json.optInt("conclusionMinutes", 0).coerceAtLeast(0),
             sections = (0 until sections.length()).map { index ->
                 val item = sections.getJSONObject(index)
                 SermonSection(
