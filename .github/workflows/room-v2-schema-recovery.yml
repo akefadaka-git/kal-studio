@@ -1,0 +1,102 @@
+name: Recover historical Room v2 schema
+
+on:
+  push:
+    branches:
+      - feat/room-v2-schema-recovery
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qal-room-v2-schema-recovery
+  cancel-in-progress: false
+
+jobs:
+  generate-v2-schema:
+    name: Compile historical v2 with Room/KSP and retain schema
+    runs-on: ubuntu-latest
+    env:
+      SOURCE_SHA: c75fa871c33a0f4ba7ce22f2ff4ff682cb22acee
+      WORKFLOW_COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - name: Checkout workflow branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Checkout exact historical Room v2 source revision
+        run: |
+          git checkout --detach "$SOURCE_SHA"
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          echo "Historical source SHA: $(git rev-parse HEAD)"
+          grep -q 'version = 2' app/src/main/java/com/qalstudio/app/data/local/QalDatabase.kt
+          grep -q 'room.schemaLocation' app/build.gradle.kts
+          grep -q 'room = "2.8.4"' gradle/libs.versions.toml
+          grep -q 'ksp = "2.3.15"' gradle/libs.versions.toml
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Install Android SDK platform required by the historical build
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+
+      - name: Run the configured Room/KSP compiler at the historical source SHA
+        run: |
+          gradle --no-daemon :app:kspDebugKotlin
+          test -s app/schemas/com.qalstudio.app.data.local.QalDatabase/2.json
+
+      - name: Validate and fingerprint the genuine compiler output
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, shutil
+          from pathlib import Path
+
+          source = Path("app/schemas/com.qalstudio.app.data.local.QalDatabase/2.json")
+          payload = json.loads(source.read_text(encoding="utf-8"))
+          assert payload["database"]["version"] == 2, payload.get("database", {}).get("version")
+          assert payload["database"]["identityHash"], "Room identityHash missing"
+          out = Path("room-v2-schema-artifact")
+          target = out / "com.qalstudio.app.data.local.QalDatabase" / "2.json"
+          target.parent.mkdir(parents=True, exist_ok=True)
+          shutil.copyfile(source, target)
+          digest = hashlib.sha256(target.read_bytes()).hexdigest()
+          metadata = {
+              "schemaPath": str(target),
+              "databaseClass": payload["database"]["entities"][0].get("tableName", "QalDatabase"),
+              "databaseVersion": payload["database"]["version"],
+              "roomIdentityHash": payload["database"]["identityHash"],
+              "sourceSha": os.environ["SOURCE_SHA"],
+              "workflowCommitSha": os.environ["WORKFLOW_COMMIT_SHA"],
+              "schemaSha256": digest,
+              "compilerTask": ":app:kspDebugKotlin",
+              "roomVersion": "2.8.4",
+              "kspVersion": "2.3.15",
+              "gradleVersion": "9.5.0",
+              "generatedBy": "Room schema export via configured KSP compiler; not hand-authored"
+          }
+          (out / "provenance.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
+          (out / "SHA256SUMS").write_text(f"{digest}  {target.relative_to(out)}\n", encoding="utf-8")
+          print(json.dumps(metadata, indent=2))
+          PY
+          cat room-v2-schema-artifact/SHA256SUMS
+          sha256sum --check room-v2-schema-artifact/SHA256SUMS
+
+      - name: Retain historical v2 schema and provenance
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-room-v2-schema-c75fa871c33a0f4ba7ce22f2ff4ff682cb22acee
+          path: room-v2-schema-artifact/
+          if-no-files-found: error
+          retention-days: 90
