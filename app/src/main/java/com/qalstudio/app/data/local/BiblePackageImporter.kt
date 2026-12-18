@@ -56,6 +56,8 @@ object ProtestantCanon66 {
 
 object BiblePackageImporter {
     const val AMH_1962_NT_ID = "AMH_1962_NT"
+    const val AMH_1962_NT_DISPLAY_NAME = "አዲስ ኪዳን — 1954 ዓ.ም."
+    const val AMH_1962_NT_PRINTED_EDITION = "1962 እ.አ.አ."
     const val EXPECTED_AMH_1962_NT_BOOKS = 27
     const val EXPECTED_AMH_1962_NT_VERSES = 7369
     const val AMH_1962_NT_ARCHIVE_SHA256 = "98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c"
