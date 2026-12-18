@@ -22,6 +22,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.qalstudio.app.data.backup.KalBackupArchive
@@ -46,6 +48,8 @@ import com.qalstudio.app.data.local.QalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
+
+private enum class BackupPasswordPurpose { EXPORT, RESTORE }
 
 @Composable
 fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
@@ -64,13 +68,21 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
     var deleteRecording by remember { mutableStateOf<AudioRecordingEntity?>(null) }
     var feedback by remember { mutableStateOf("") }
     var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var passwordDialog by remember { mutableStateOf(false) }
+    var passwordPurpose by remember { mutableStateOf(BackupPasswordPurpose.EXPORT) }
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPassphrase by remember { mutableStateOf("") }
+    var pendingPassphrase by remember { mutableStateOf("") }
     val backupArchive = remember(context, database) { KalBackupArchive(context, database) }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         if (uri != null) scope.launch {
             runCatching {
                 val stream = context.contentResolver.openOutputStream(uri)
                     ?: error("Unable to open the selected backup destination.")
-                stream.use { backupArchive.export(it) }
+                val password = pendingPassphrase.toCharArray()
+                pendingPassphrase = ""
+                try { stream.use { backupArchive.export(it, password) } }
+                finally { password.fill('\\u0000') }
             }.onSuccess { result ->
                 feedback = if (english) "Backup created: ${result.records} records and ${result.recordings} recordings."
                     else "ምትኬ ተፈጥሯል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
@@ -80,7 +92,13 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
         }
     }
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) restoreUri = uri
+        if (uri != null) {
+            restoreUri = uri
+            passwordPurpose = BackupPasswordPurpose.RESTORE
+            passphrase = ""
+            confirmPassphrase = ""
+            passwordDialog = true
+        }
     }
 
     DisposableEffect(Unit) {
@@ -143,10 +161,10 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
             Text(if (english) "Your library" else "የእኔ ቤተ መጻሕፍት", style = MaterialTheme.typography.headlineSmall)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { exportLauncher.launch("kal-studio-backup.zip") }) {
+            Button(onClick = { passwordPurpose = BackupPasswordPurpose.EXPORT; passphrase = ""; confirmPassphrase = ""; passwordDialog = true }) {
                 Text(if (english) "Back up" else "ምትኬ ፍጠር")
             }
-            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/zip", "application/octet-stream")) }) {
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/octet-stream", "application/x-kalbackup")) }) {
                 Text(if (english) "Restore" else "ከምትኬ መልስ")
             }
         }
@@ -242,6 +260,69 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
         }
     }
 
+    if (passwordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                passwordDialog = false
+                passphrase = ""
+                confirmPassphrase = ""
+                if (passwordPurpose == BackupPasswordPurpose.RESTORE) restoreUri = null
+            },
+            title = { Text(if (english) {
+                if (passwordPurpose == BackupPasswordPurpose.EXPORT) "Protect your backup" else "Unlock backup"
+            } else {
+                if (passwordPurpose == BackupPasswordPurpose.EXPORT) "ምትኬውን በይለፍ ቃል ጠብቅ" else "ምትኬውን ክፈት"
+            }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (english) "Use at least 12 characters. This password is not stored by Kal Studio. If you lose it, the backup cannot be recovered."
+                        else "ቢያንስ 12 ቁምፊዎችን ይጠቀሙ። ይህ ይለፍ ቃል በቃል ስቱዲዮ አይቀመጥም። ከጠፋ ምትኬውን መመለስ አይቻልም።")
+                    OutlinedTextField(
+                        value = passphrase,
+                        onValueChange = { passphrase = it },
+                        label = { Text(if (english) "Backup password" else "የምትኬ ይለፍ ቃል") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    if (passwordPurpose == BackupPasswordPurpose.EXPORT) {
+                        OutlinedTextField(
+                            value = confirmPassphrase,
+                            onValueChange = { confirmPassphrase = it },
+                            label = { Text(if (english) "Confirm password" else "ይለፍ ቃሉን ያረጋግጡ") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (passphrase.length < KalBackupArchive.MIN_PASSPHRASE_LENGTH) {
+                        feedback = if (english) "Use at least 12 characters." else "ቢያንስ 12 ቁምፊዎችን ይጠቀሙ።"
+                    } else if (passwordPurpose == BackupPasswordPurpose.EXPORT && passphrase != confirmPassphrase) {
+                        feedback = if (english) "Passwords do not match." else "የይለፍ ቃሎቹ አይዛመዱም።"
+                    } else {
+                        pendingPassphrase = passphrase
+                        passwordDialog = false
+                        passphrase = ""
+                        confirmPassphrase = ""
+                        if (passwordPurpose == BackupPasswordPurpose.EXPORT) {
+                            exportLauncher.launch("kal-studio-backup.kalbackup")
+                        }
+                    }
+                }) { Text(if (english) "Continue" else "ቀጥል") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    passwordDialog = false
+                    passphrase = ""
+                    confirmPassphrase = ""
+                    if (passwordPurpose == BackupPasswordPurpose.RESTORE) restoreUri = null
+                }) { Text(if (english) "Cancel" else "ይቅር") }
+            }
+        )
+    }
+
     val pendingRestore = restoreUri
     if (pendingRestore != null) {
         AlertDialog(
@@ -257,7 +338,10 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
                         runCatching {
                             val stream = context.contentResolver.openInputStream(pendingRestore)
                                 ?: error("Unable to read the selected backup.")
-                            stream.use { backupArchive.restore(it) }
+                            val password = pendingPassphrase.toCharArray()
+                            pendingPassphrase = ""
+                            try { stream.use { backupArchive.restore(it, password) } }
+                            finally { password.fill('\\u0000') }
                         }.onSuccess { result ->
                             feedback = if (english) "Restore complete: ${result.records} records and ${result.recordings} recordings."
                                 else "የምትኬ መመለስ ተጠናቋል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
