@@ -66,6 +66,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     var plan by remember { mutableStateOf(SermonTemplateCatalog.createPlan("expository")) }
     var status by remember { mutableStateOf("") }
     var templateMenu by remember { mutableStateOf(false) }
+    var deliveryMode by remember { mutableStateOf(false) }
 
     val currentDraft = rememberUpdatedState(
         if (plan.title.isNotBlank()) {
@@ -126,6 +127,11 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     val allocatedMinutes = plan.sections.sumOf { it.minutes }
     val targetRange = SermonTemplateCatalog.targetRange(plan.allowedMinutes)
 
+    if (deliveryMode) {
+        SermonDeliveryPreview(plan, english, onBack = { deliveryMode = false })
+        return
+    }
+
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -135,6 +141,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             Spacer(Modifier.width(10.dp))
             Text(if (english) "Sermon studio" else "የስብከት ስቱዲዮ", style = MaterialTheme.typography.headlineSmall)
         }
+        OutlinedButton(onClick = { deliveryMode = true }, modifier = Modifier.fillMaxWidth()) { Text(if (english) "Preview final delivery outline" else "የመጨረሻ የስብከት አቀራረብ ቅድመ እይታ") }
         Text(
             if (english) "Start with a blank outline or choose a guided template. Your sermon remains editable and stored offline."
             else "ባዶ አወቃቀር ይጀምሩ ወይም ከተዘጋጁ አብነቶች ይምረጡ። ስብከትዎን ማስተካከልና ከመስመር ውጭ ማስቀመጥ ይችላሉ።",
@@ -146,14 +153,14 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 Text(if (english) "SERMON TEMPLATE" else "የስብከት አብነት", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                 Row {
                     OutlinedButton(onClick = { templateMenu = true }) {
-                        Text(if (english) selectedTemplate.nameEn else selectedTemplate.nameAm)
+                        Text(if (plan.templateId == "blank") { if (english) "Blank sermon" else "ባዶ ስብከት" } else { if (english) selectedTemplate.nameEn else selectedTemplate.nameAm })
                     }
                     DropdownMenu(expanded = templateMenu, onDismissRequest = { templateMenu = false }) {
                         DropdownMenuItem(
                             text = { Text(if (english) "Blank sermon" else "ባዶ ስብከት") },
                             onClick = {
                                 templateMenu = false
-                                persistPlan(SermonPlan(templateId = "blank", allowedMinutes = plan.allowedMinutes, targetMinutes = SermonTemplateCatalog.recommendedMinutes(plan.allowedMinutes)))
+                                persistPlan(SermonTemplateCatalog.createBlankPlan(plan.allowedMinutes))
                             }
                         )
                         SermonTemplateCatalog.templates.forEach { template ->
@@ -174,7 +181,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                         }
                     }
                 }
-                Text(if (english) selectedTemplate.descriptionEn else selectedTemplate.descriptionAm, style = MaterialTheme.typography.bodySmall)
+                Text(if (plan.templateId == "blank") { if (english) "A clean outline with editable points and no pre-written sermon content." else "የተዘጋጀ ይዘት የሌለው፣ በራስዎ የሚሞሉት አወቃቀር።" } else { if (english) selectedTemplate.descriptionEn else selectedTemplate.descriptionAm }, style = MaterialTheme.typography.bodySmall)
                 Text(if (english) "12 guided templates + blank sermon" else "12 የተመሩ አብነቶች + ባዶ ስብከት", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
             }
         }
@@ -230,7 +237,8 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${index + 1}. ${section.heading} · ${section.minutes} min", style = MaterialTheme.typography.titleSmall)
-                    Text(section.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SermonField(section.heading, { value -> persistPlan(plan.updateSection(index) { copy(heading = value) }) }, if (english) "Section heading" else "የክፍሉ ርዕስ")
+                    SermonField(section.purpose, { value -> persistPlan(plan.updateSection(index) { copy(purpose = value) }) }, if (english) "Section purpose" else "የክፍሉ ዓላማ", minLines = 2)
                     ScriptureReferenceField(section.mainReference, { value -> persistPlan(plan.updateSection(index) { copy(mainReference = value) }) }, if (english) "Main Scripture reference" else "ዋና የመጽሐፍ ቅዱስ ማጣቀሻ", english, bibleDao, licensedTranslations)
                     ScriptureReferenceField(section.supportingReferences, { value -> persistPlan(plan.updateSection(index) { copy(supportingReferences = value) }) }, if (english) "Supporting references (separate with ;)" else "ተጨማሪ ማጣቀሻዎች (በ ; ይለዩ)", english, bibleDao, licensedTranslations)
                     SermonField(section.contextNotes, { value -> persistPlan(plan.updateSection(index) { copy(contextNotes = value) }) }, if (english) "Verse explanation and context notes" else "የቁጥሩ ማብራሪያና የአውድ ማስታወሻ", minLines = 3)
@@ -250,7 +258,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             OutlinedButton(onClick = {
                 queueSave()
                 draftId = UUID.randomUUID().toString()
-                plan = SermonTemplateCatalog.createPlan("expository", plan.allowedMinutes)
+                plan = SermonTemplateCatalog.createBlankPlan(plan.allowedMinutes)
                 status = ""
             }) { Text(if (english) "New blank draft" else "አዲስ ረቂቅ") }
         }
@@ -273,13 +281,75 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                     Text(draft.passage, color = MaterialTheme.colorScheme.secondary)
                     val savedPlan = SermonPlanCodec.decodeOrNull(draft.outline)
                     if (savedPlan != null) Text(
-                        "${savedPlan.targetMinutes} min · ${SermonTemplateCatalog.find(savedPlan.templateId).nameEn}",
+                        "${savedPlan.targetMinutes} min · ${if (savedPlan.templateId == "blank") "Blank sermon" else SermonTemplateCatalog.find(savedPlan.templateId).nameEn}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        OutlinedButton(onClick = onBack) { Text(if (english) "Back to editing" else "ወደ አርትዖት ተመለስ") }
+        Text(if (english) "PREACHING DELIVERY OUTLINE" else "የስብከት ማቅረቢያ አወቃቀር", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        Text(plan.title.ifBlank { if (english) "Untitled sermon" else "ርዕስ ያልተሰጠው ስብከት" }, style = MaterialTheme.typography.headlineSmall)
+        Text(plan.mainPassage, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.secondary)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (english) "TIME TARGET" else "የጊዜ ግብ", style = MaterialTheme.typography.labelLarge)
+                Text("${plan.targetMinutes} / ${plan.allowedMinutes} min", style = MaterialTheme.typography.headlineMedium)
+                Text(
+                    if (english) "Aim for ${plan.targetMinutes} minutes; keep ${(plan.allowedMinutes - plan.targetMinutes).coerceAtLeast(0)} minutes as a buffer. The target is a guide, not a reason to rush Scripture or omit essential explanation."
+                    else "${plan.targetMinutes} ደቂቃ ያነጣጥሩ፤ ${(plan.allowedMinutes - plan.targetMinutes).coerceAtLeast(0)} ደቂቃ ተጨማሪ ጊዜ ይተዉ። ይህ መመሪያ ነው፤ ቃሉን በችኮላ ለማቅረብ ወይም አስፈላጊ ማብራሪያን ለመተው ምክንያት አይደለም።",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+        if (plan.centralTruth.isNotBlank()) Text(plan.centralTruth, style = MaterialTheme.typography.titleMedium)
+        if (plan.introduction.isNotBlank()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(if (english) "INTRODUCTION" else "መግቢያ", style = MaterialTheme.typography.labelLarge)
+                    Text(plan.introduction)
+                }
+            }
+        }
+        plan.sections.forEachIndexed { index, section ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("${index + 1}. ${section.heading}", style = MaterialTheme.typography.titleMedium)
+                    Text("${section.minutes} min", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+                    if (section.mainReference.isNotBlank()) Text(section.mainReference, style = MaterialTheme.typography.titleSmall)
+                    if (section.supportingReferences.isNotBlank()) Text((if (english) "Also read: " else "ተጨማሪ ንባብ፦ ") + section.supportingReferences)
+                    if (section.contextNotes.isNotBlank()) Text(section.contextNotes)
+                    if (section.mainPoints.isNotBlank()) Text(section.mainPoints)
+                    if (section.application.isNotBlank()) Text(section.application)
+                    if (section.deliveryNotes.isNotBlank()) Text(section.deliveryNotes, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        if (plan.conclusion.isNotBlank()) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp)) {
+                    Text(if (english) "CONCLUSION" else "መደምደሚያ", style = MaterialTheme.typography.labelLarge)
+                    Text(plan.conclusion)
+                }
+            }
+        }
+        val scheduled = plan.sections.sumOf { it.minutes }
+        Text(
+            if (english) "Scheduled sections: $scheduled minutes. End by the target; use the remaining slot as a buffer, not extra unplanned content."
+            else "የታቀዱ ክፍሎች፦ $scheduled ደቂቃ። በታለመው ጊዜ ይጨርሱ፤ ቀሪውን ጊዜ ለተጨማሪ ያልታቀደ ይዘት ሳይሆን እንደ መጠባበቂያ ይጠቀሙ።",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.secondary
+        )
     }
 }
 
@@ -312,7 +382,7 @@ private fun ScriptureReferenceField(
                     verification = if (english) "Import a licensed Bible translation to verify this reference." else "ማጣቀሻውን ለማረጋገጥ ፈቃድ ያለውን የመጽሐፍ ቅዱስ ትርጉም ያስገቡ።"
                 } else {
                     scope.launch {
-                        val references = value.split(';', '\\n').map { it.trim() }.filter { it.isNotBlank() }
+                        val references = value.split(';', ',', '\\n').map { it.trim() }.filter { it.isNotBlank() }
                         if (references.isEmpty()) {
                             verification = if (english) "Enter a reference first." else "መጀመሪያ ማጣቀሻ ያስገቡ።"
                         } else {
@@ -331,7 +401,7 @@ private fun ScriptureReferenceField(
                                         errors += reference
                                     } else {
                                         val verses = bibleDao.getVerseRange(translation.id, book, chapter, start, end)
-                                        if (verses.isEmpty() || verses.first().verseNumber != start) {
+                                        if (verses.isEmpty() || verses.first().verseNumber != start || verses.last().verseEndNumber < end) {
                                             errors += reference
                                         } else {
                                             output += verses.joinToString("\\n") { verse ->
