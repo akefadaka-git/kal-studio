@@ -77,7 +77,7 @@ data class BibleVerseEntity(
     val chapter: Int,
     val verseNumber: Int,
     @ColumnInfo(defaultValue = "0") val verseEndNumber: Int = verseNumber,
-    @ColumnInfo(name = "text") val text
+    @ColumnInfo(name = "text") val text: String
 )
 
 @Fts4(contentEntity = BibleVerseEntity::class, tokenizer = FtsOptions.TOKENIZER_UNICODE61)
