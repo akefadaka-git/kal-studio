@@ -1,4 +1,4 @@
-# QAL Studio Architecture
+# Kal Studio Architecture
 
 ## Principles
 - Offline-first for reading and personal authoring.
