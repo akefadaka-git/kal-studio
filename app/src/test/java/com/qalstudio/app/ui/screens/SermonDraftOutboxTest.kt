@@ -48,6 +48,36 @@ class SermonDraftOutboxTest {
     }
 
     @Test
+    fun processingOlderRoomWriteCannotDeleteNewerOutboxSnapshot() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val older = SermonDraftEntity(
+            id = "same-draft-race",
+            title = "Older title",
+            passage = "Matthew 1:1",
+            outline = "older body",
+            createdAt = 1L,
+            updatedAt = 10L
+        )
+        val newer = older.copy(
+            title = "Newest title",
+            outline = "newest body",
+            updatedAt = 11L
+        )
+
+        assertTrue(SermonDraftWriter.persistOutbox(context, older))
+        assertTrue(SermonDraftWriter.persistOutbox(context, newer))
+
+        // Simulate the Room worker finishing its earlier write after a newer
+        // edit has already atomically replaced the outbox file.
+        assertFalse(SermonDraftWriter.removeOutboxIfUnchanged(context, older))
+        assertEquals(listOf(newer), SermonDraftWriter.pendingOutbox(context))
+
+        // The matching latest Room write may safely clear its own snapshot.
+        assertTrue(SermonDraftWriter.removeOutboxIfUnchanged(context, newer))
+        assertTrue(SermonDraftWriter.pendingOutbox(context).isEmpty())
+    }
+
+    @Test
     fun invalidOutboxFileIsIgnoredWithoutHidingValidDrafts() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val valid = SermonDraftEntity("valid-draft", "Valid", "", "body", 1L, 2L)
