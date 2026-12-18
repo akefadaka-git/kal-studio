@@ -188,6 +188,14 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
             if (selectedTranslationId == "AMH_1962_NT") {
                 Text(if (english) "This installed Amharic edition contains the New Testament only; the Old Testament is not yet included." else "ይህ የተጫነው የአማርኛ እትም አዲስ ኪዳንን ብቻ ይዟል፤ ብሉይ ኪዳን ገና አልተካተተም።", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            selectedTranslationId?.let { translationId ->
+                BibleReaderPanel(
+                    translationId = translationId,
+                    english = english,
+                    dao = dao,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },

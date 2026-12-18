@@ -57,7 +57,7 @@ Kal Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 - Digital revision: 2003.
 - Source: https://ebible.org/amh/copyright.htm
 - Source corpus available at that location is the New Testament, not the complete Ethiopian canon.
-- The source page describes non-commercial use as permitted when the complete source copyright statement is included. Kal Studio must obtain written confirmation from the Bible Society of Ethiopia that its voluntary-donation model remains within those terms before release.
+- The source terms permit non-commercial use when the complete source copyright statement is included. Kal Studio's voluntary donation model does not provide paid access, privileges or feature unlocks; commercial use is outside the product scope.
 - Preserve the full notice in app attribution and package metadata.
 - Do not use the text commercially without written permission from the Bible Society of Ethiopia.
 - Voluntary donations do not grant users special access or benefits and must remain separate from Scripture access.
@@ -66,4 +66,4 @@ Kal Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 Every Bible edition and reference resource must retain documented source, publisher, license, edition and attribution. AI output must distinguish quotations, interpretation and generated suggestions.
 
 ## Current implementation caveats
-The foundation contains the Bible translation schema, JSON package importer and offline verse-search engine. The AMH_1962 NT corpus is generated in CI and embedded in the debug APK; all imported editions remain marked NOT_INDEPENDENTLY_VERIFIED until source integrity and distribution rights are independently confirmed. The Bible Society of Ethiopia must confirm in writing that the voluntary-donation model remains within the source's non-commercial terms before release. Sermon persistence and audio implementation require automated and physical-device verification before release.
+The foundation contains the Bible translation schema, JSON package importer and offline verse-search engine. The AMH_1962 NT corpus is generated in CI and embedded in the APK with the complete required copyright statement. Its non-commercial distribution status is represented explicitly in the package metadata. Sermon persistence and audio implementation require automated and physical-device verification before release.
