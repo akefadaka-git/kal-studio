@@ -48,6 +48,7 @@ class SermonPlanningTest {
         val original = SermonTemplateCatalog.createPlan("expository", 40).copy(
             title = "The True Vine",
             mainPassage = "John 15:1-8",
+            mainPassageText = "I am the true vine.",
             centralTruth = "Abide in Christ and bear fruit.",
             sections = SermonTemplateCatalog.createPlan("expository", 40).sections.mapIndexed { index, section ->
                 section.copy(
@@ -55,7 +56,9 @@ class SermonPlanningTest {
                     supportingReferences = "Psalm 1:1-3; Galatians 5:22-23",
                     contextNotes = "Read the paragraph in context.",
                     mainPoints = "Observe, explain, and support the point from the passage.",
-                    application = "Practice the truth this week."
+                    application = "Practice the truth this week.",
+                    mainVerseText = "Abide in me.",
+                    supportingVerseText = "The fruit of the Spirit is love."
                 )
             }
         )
