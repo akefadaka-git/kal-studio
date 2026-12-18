@@ -83,7 +83,7 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
                 val password = pendingPassphrase.toCharArray()
                 pendingPassphrase = ""
                 try { stream.use { backupArchive.export(it, password) } }
-                finally { password.fill('\\u0000') }
+                finally { password.fill('\u0000') }
             }.onSuccess { result ->
                 feedback = if (english) "Backup created: ${result.records} records and ${result.recordings} recordings."
                     else "ምትኬ ተፈጥሯል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
@@ -342,7 +342,7 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
                             val password = pendingPassphrase.toCharArray()
                             pendingPassphrase = ""
                             try { stream.use { backupArchive.restore(it, password) } }
-                            finally { password.fill('\\u0000') }
+                            finally { password.fill('\u0000') }
                         }.onSuccess { result ->
                             feedback = if (english) "Restore complete: ${result.records} records and ${result.recordings} recordings."
                                 else "የምትኬ መመለስ ተጠናቋል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
