@@ -91,25 +91,19 @@ interface SermonDao {
     @Query("SELECT * FROM sermon_drafts ORDER BY updatedAt DESC")
     fun observeDrafts(): Flow<List<SermonDraftEntity>>
 
-    @Query("""
-        INSERT INTO sermon_drafts (id, title, passage, outline, createdAt, updatedAt)
-        VALUES (:id, :title, :passage, :outline, :createdAt, :updatedAt)
-        ON CONFLICT(id) DO UPDATE SET
-            title = excluded.title,
-            passage = excluded.passage,
-            outline = excluded.outline,
-            createdAt = excluded.createdAt,
-            updatedAt = excluded.updatedAt
-        WHERE excluded.updatedAt > sermon_drafts.updatedAt
-    """)
-    suspend fun saveIfNewer(
-        id: String,
-        title: String,
-        passage: String,
-        outline: String,
-        createdAt: Long,
-        updatedAt: Long
-    )
+    @Query("SELECT * FROM sermon_drafts WHERE id = :id LIMIT 1")
+    suspend fun getDraft(id: String): SermonDraftEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun replaceDraft(draft: SermonDraftEntity)
+
+    @Transaction
+    suspend fun saveIfNewer(draft: SermonDraftEntity) {
+        val existing = getDraft(draft.id)
+        if (existing == null || draft.updatedAt > existing.updatedAt) {
+            replaceDraft(draft)
+        }
+    }
 
     @Query("DELETE FROM sermon_drafts WHERE id = :id")
     suspend fun delete(id: String)
