@@ -171,7 +171,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                 Card(Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text(if (english) "SOURCE & COPYRIGHT" else "ምንጭና የቅጂ መብት", style = MaterialTheme.typography.labelLarge)
-                        Text("Rights status: ${selectedEdition.rightsStatus}. Package metadata is not accepted as proof of distribution rights.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                        Text(if (selectedEdition.rightsVerified) "Published permission: non-commercial use with the complete copyright notice." else "Rights for this imported package have not been verified.", style = MaterialTheme.typography.bodySmall, color = if (selectedEdition.rightsVerified) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.error)
                         if (selectedEdition.publisher.isNotBlank()) Text("Publisher: ${selectedEdition.publisher}")
                         if (selectedEdition.printedEdition.isNotBlank()) Text("Printed edition: ${selectedEdition.printedEdition}")
                         if (selectedEdition.digitalRevision.isNotBlank()) Text("Digital revision: ${selectedEdition.digitalRevision}")
