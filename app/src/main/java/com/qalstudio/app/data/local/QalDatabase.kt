@@ -100,7 +100,7 @@ interface SermonDao {
             outline = excluded.outline,
             createdAt = excluded.createdAt,
             updatedAt = excluded.updatedAt
-        WHERE excluded.updatedAt >= sermon_drafts.updatedAt
+        WHERE excluded.updatedAt > sermon_drafts.updatedAt
     """)
     suspend fun saveIfNewer(
         id: String,
