@@ -15,7 +15,6 @@ import java.io.BufferedOutputStream
 import java.io.IOException
 import java.security.SecureRandom
 import javax.crypto.Cipher
-import javax.crypto.CipherInputStream
 import javax.crypto.CipherOutputStream
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
@@ -144,19 +143,31 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
             require(magic.contentEquals(MAGIC)) { "Not a Kal Studio encrypted backup." }
             val salt = ByteArray(SALT_BYTES).also { readFully(source, it) }
             val nonce = ByteArray(NONCE_BYTES).also { readFully(source, it) }
-            val decryptor = CipherInputStream(source, cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce))
+            val decryptor = cipher(Cipher.DECRYPT_MODE, passphrase, salt, nonce)
             BufferedOutputStream(destination.outputStream()).use { output ->
                 val buffer = ByteArray(8192)
-                var total = 0L
+                var encryptedBytes = 0L
+                var plainBytes = 0L
                 while (true) {
-                    val count = decryptor.read(buffer)
+                    val count = source.read(buffer)
                     if (count < 0) break
-                    total += count
-                    require(total <= MAX_TOTAL + MAX_ENTRY) { "Encrypted backup exceeds the maximum size." }
-                    output.write(buffer, 0, count)
+                    encryptedBytes += count
+                    require(encryptedBytes <= MAX_TOTAL + MAX_ENTRY + GCM_TAG_BYTES) {
+                        "Encrypted backup exceeds the maximum size."
+                    }
+                    val decoded = decryptor.update(buffer, 0, count)
+                    if (decoded != null) {
+                        plainBytes += decoded.size
+                        require(plainBytes <= MAX_TOTAL + MAX_ENTRY) { "Decrypted backup exceeds the maximum size." }
+                        output.write(decoded)
+                    }
                 }
+                // Call doFinal directly: GCM authentication failures must never be swallowed as EOF.
+                val finalBytes = decryptor.doFinal()
+                plainBytes += finalBytes.size
+                require(plainBytes <= MAX_TOTAL + MAX_ENTRY) { "Decrypted backup exceeds the maximum size." }
+                output.write(finalBytes)
             }
-            decryptor.close()
         }
     }
 
@@ -268,6 +279,7 @@ class KalBackupArchive(private val context: Context, private val database: QalDa
         private const val SALT_BYTES=16
         private const val NONCE_BYTES=12
         private const val GCM_TAG_BITS=128
+        private const val GCM_TAG_BYTES=16L
         private val MAGIC="KALBKP01".toByteArray(Charsets.US_ASCII)
         const val SCHEMA_VERSION=4
         const val DATABASE_ENTRY="database.json"
