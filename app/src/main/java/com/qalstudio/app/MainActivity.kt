@@ -4,6 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.lifecycle.lifecycleScope
+import com.qalstudio.app.audio.RecordingService
 import com.qalstudio.app.data.local.BiblePackageImporter
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.ui.QalStudioApp
@@ -15,6 +16,7 @@ import java.io.FileNotFoundException
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        RecordingService.recoverPending(applicationContext)
         setContent {
             QalTheme {
                 QalStudioApp()
