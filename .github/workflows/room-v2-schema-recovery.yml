@@ -4,10 +4,12 @@ on:
   push:
     branches:
       - feat/room-v2-schema-recovery
+    paths:
+      - .github/workflows/room-v2-schema-recovery.yml
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: qal-room-v2-schema-recovery
@@ -74,7 +76,7 @@ jobs:
           digest = hashlib.sha256(target.read_bytes()).hexdigest()
           metadata = {
               "schemaPath": str(target),
-              "databaseClass": payload["database"]["entities"][0].get("tableName", "QalDatabase"),
+              "databaseClass": "com.qalstudio.app.data.local.QalDatabase",
               "databaseVersion": payload["database"]["version"],
               "roomIdentityHash": payload["database"]["identityHash"],
               "sourceSha": os.environ["SOURCE_SHA"],
@@ -92,6 +94,28 @@ jobs:
           PY
           cat room-v2-schema-artifact/SHA256SUMS
           (cd room-v2-schema-artifact && sha256sum --check SHA256SUMS)
+
+      - name: Commit generated v2 snapshot to migration-verification branch
+        env:
+          TARGET_BRANCH: feat/a4-room-migration-verification
+        run: |
+          mkdir -p "$RUNNER_TEMP/qal-room-v2"
+          cp app/schemas/com.qalstudio.app.data.local.QalDatabase/2.json "$RUNNER_TEMP/qal-room-v2/2.json"
+          cp room-v2-schema-artifact/provenance.json "$RUNNER_TEMP/qal-room-v2/2.provenance.json"
+          git fetch origin "$TARGET_BRANCH"
+          git checkout -B "$TARGET_BRANCH" "origin/$TARGET_BRANCH"
+          mkdir -p app/schemas/com.qalstudio.app.data.local.QalDatabase
+          cp "$RUNNER_TEMP/qal-room-v2/2.json" app/schemas/com.qalstudio.app.data.local.QalDatabase/2.json
+          cp "$RUNNER_TEMP/qal-room-v2/2.provenance.json" app/schemas/com.qalstudio.app.data.local.QalDatabase/2.provenance.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/schemas/com.qalstudio.app.data.local.QalDatabase/2.json app/schemas/com.qalstudio.app.data.local.QalDatabase/2.provenance.json
+          if git diff --cached --quiet; then
+            echo "Generated v2 schema is already committed."
+          else
+            git commit -m "db(schema): commit genuine Room v2 baseline"
+            git push origin "HEAD:$TARGET_BRANCH"
+          fi
 
       - name: Retain historical v2 schema and provenance
         uses: actions/upload-artifact@v4
