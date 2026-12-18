@@ -1,5 +1,5 @@
 import unittest
-from package_amh_1962 import DISPLAY_NAME, PRINTED_EDITION, parse_usfm, reconcile_source_rows
+from package_amh_1962 import DISPLAY_NAME, PRINTED_EDITION, RIGHTS_VERIFIED, RIGHTS_STATUS, parse_usfm, reconcile_source_rows
 
 NAMES = {"MAT": "Matthew"}
 ORDERS = {"MAT": 40}
@@ -11,6 +11,8 @@ class UsfmParserTests(unittest.TestCase):
     def test_edition_display_and_source_dates_use_the_correct_calendars(self):
         self.assertEqual("አዲስ ኪዳን — 1954 ዓ.ም.", DISPLAY_NAME)
         self.assertEqual("1962 እ.አ.አ.", PRINTED_EDITION)
+        self.assertTrue(RIGHTS_VERIFIED)
+        self.assertEqual("PUBLISHED_NON_COMMERCIAL_PERMISSION", RIGHTS_STATUS)
 
     def test_inline_verse_markers_are_parsed_without_line_boundaries(self):
         rows = self.parse("\\id MAT\\c 1\\p \\v 1 First verse. \\v 2 Second verse. \\q1 \\v 3 Third verse.")
