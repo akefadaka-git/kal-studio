@@ -2,7 +2,7 @@
 
 ## User behavior
 
-Kal Studio creates a user-selected ZIP file through Android's Storage Access Framework. The app does not request broad storage permission and does not upload private data. Restore requires a second explicit confirmation because it replaces the current local data set.
+Kal Studio creates a user-selected encrypted backup file through Android's Storage Access Framework. The app does not request broad storage permission and does not upload private data. Export and restore require a user passphrase of at least 12 characters; export asks for confirmation. Restore requires a second explicit confirmation because it replaces the current local data set.
 
 The archive includes every Room v4 user/content table:
 - sermon drafts
@@ -13,9 +13,19 @@ The archive includes every Room v4 user/content table:
 
 The FTS4 virtual table is not serialized as a separate table. Restoring verses causes Room's content-sync triggers to repopulate the search index.
 
+## Encrypted envelope
+
+The file is an authenticated encrypted envelope, not a directly browsable ZIP:
+- 8-byte magic/version marker `KALBKP01`
+- 16-byte cryptographically random salt
+- 12-byte cryptographically random AES-GCM nonce
+- AES-256-GCM ciphertext and 128-bit authentication tag
+
+The 256-bit key is derived from the user passphrase using PBKDF2-HMAC-SHA-256 with 310,000 iterations. The passphrase is not stored in the app, manifest or archive. The authenticated plaintext is a ZIP payload. A wrong password or any ciphertext modification fails authentication before any database or recording file is installed. Users must keep their passphrase separately; a lost passphrase cannot be recovered.
+
 ## Format v1
 
-The ZIP contains:
+The decrypted ZIP contains:
 - `manifest.json`: format/schema versions, creation time, database payload SHA-256, and each recording's stable ID, archive path, byte length and SHA-256.
 - `database.json`: typed JSON arrays representing the seven Room v4 data tables.
 - `recordings/<recording-id>.m4a`: audio bytes for each recording row.
