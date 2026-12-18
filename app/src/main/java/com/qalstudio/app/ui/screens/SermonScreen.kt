@@ -32,10 +32,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.qalstudio.app.data.local.BibleDao
+import com.qalstudio.app.data.local.BibleTranslationEntity
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.data.local.SermonDraftEntity
 import com.qalstudio.app.sermon.SermonPlan
@@ -57,6 +60,8 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current.applicationContext
     val dao = remember { QalDatabase.get(context).sermonDao() }
     val drafts by dao.observeDrafts().collectAsState(initial = emptyList())
+    val bibleDao = remember { QalDatabase.get(context).bibleDao() }
+    val licensedTranslations by bibleDao.observeLicensedTranslations().collectAsState(initial = emptyList())
     var draftId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var plan by remember { mutableStateOf(SermonTemplateCatalog.createPlan("expository")) }
     var status by remember { mutableStateOf("") }
@@ -175,7 +180,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
         }
 
         SermonField(plan.title, { persistPlan(plan.copy(title = it)) }, if (english) "Sermon title" else "የስብከት ርዕስ")
-        SermonField(plan.mainPassage, { persistPlan(plan.copy(mainPassage = it)) }, if (english) "Main Bible passage (e.g. John 15:1–8)" else "ዋና የመጽሐፍ ቅዱስ ክፍል")
+        ScriptureReferenceField(plan.mainPassage, { persistPlan(plan.copy(mainPassage = it)) }, if (english) "Main Bible passage (e.g. John 15:1-8)" else "ዋና የመጽሐፍ ቅዱስ ክፍል", english, bibleDao, licensedTranslations)
         SermonField(plan.audience, { persistPlan(plan.copy(audience = it)) }, if (english) "Audience / occasion" else "አድማጭ / የስብከት አጋጣሚ")
         SermonField(plan.purpose, { persistPlan(plan.copy(purpose = it)) }, if (english) "Sermon purpose" else "የስብከቱ ዓላማ", minLines = 2)
         SermonField(plan.centralTruth, { persistPlan(plan.copy(centralTruth = it)) }, if (english) "Big idea / central biblical truth" else "ዋና ሐሳብ / የመጽሐፍ ቅዱስ እውነት", minLines = 2)
@@ -226,8 +231,8 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("${index + 1}. ${section.heading} · ${section.minutes} min", style = MaterialTheme.typography.titleSmall)
                     Text(section.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    SermonField(section.mainReference, { value -> persistPlan(plan.updateSection(index) { copy(mainReference = value) }) }, if (english) "Main Scripture reference" else "ዋና የመጽሐፍ ቅዱስ ማጣቀሻ")
-                    SermonField(section.supportingReferences, { value -> persistPlan(plan.updateSection(index) { copy(supportingReferences = value) }) }, if (english) "Supporting references" else "ተጨማሪ የመጽሐፍ ቅዱስ ማጣቀሻዎች")
+                    ScriptureReferenceField(section.mainReference, { value -> persistPlan(plan.updateSection(index) { copy(mainReference = value) }) }, if (english) "Main Scripture reference" else "ዋና የመጽሐፍ ቅዱስ ማጣቀሻ", english, bibleDao, licensedTranslations)
+                    ScriptureReferenceField(section.supportingReferences, { value -> persistPlan(plan.updateSection(index) { copy(supportingReferences = value) }) }, if (english) "Supporting references (separate with ;)" else "ተጨማሪ ማጣቀሻዎች (በ ; ይለዩ)", english, bibleDao, licensedTranslations)
                     SermonField(section.contextNotes, { value -> persistPlan(plan.updateSection(index) { copy(contextNotes = value) }) }, if (english) "Verse explanation and context notes" else "የቁጥሩ ማብራሪያና የአውድ ማስታወሻ", minLines = 3)
                     SermonField(section.mainPoints, { value -> persistPlan(plan.updateSection(index) { copy(mainPoints = value) }) }, if (english) "Main points / evidence from the text" else "ዋና ነጥቦች / ከጽሑፉ የተገኙ ማስረጃዎች", minLines = 3)
                     SermonField(section.application, { value -> persistPlan(plan.updateSection(index) { copy(application = value) }) }, if (english) "Application and response" else "ተግባራዊ አተገባበርና ምላሽ", minLines = 2)
@@ -275,6 +280,80 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ScriptureReferenceField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    english: Boolean,
+    bibleDao: BibleDao,
+    translations: List<BibleTranslationEntity>
+) {
+    val scope = rememberCoroutineScope()
+    var verification by remember(value) { mutableStateOf("") }
+    var resolvedText by remember(value) { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text(label) },
+            minLines = 1
+        )
+        Row {
+            OutlinedButton(onClick = {
+                verification = ""
+                resolvedText = ""
+                val translation = translations.firstOrNull()
+                if (translation == null) {
+                    verification = if (english) "Import a licensed Bible translation to verify this reference." else "ማጣቀሻውን ለማረጋገጥ ፈቃድ ያለውን የመጽሐፍ ቅዱስ ትርጉም ያስገቡ።"
+                } else {
+                    scope.launch {
+                        val references = value.split(';', '\\n').map { it.trim() }.filter { it.isNotBlank() }
+                        if (references.isEmpty()) {
+                            verification = if (english) "Enter a reference first." else "መጀመሪያ ማጣቀሻ ያስገቡ።"
+                        } else {
+                            val output = mutableListOf<String>()
+                            val errors = mutableListOf<String>()
+                            references.forEach { reference ->
+                                val match = Regex("^(.+?)\\s+(\\d+):(\\d+)(?:[-–](\\d+))?$").matchEntire(reference)
+                                if (match == null) {
+                                    errors += reference
+                                } else {
+                                    val book = match.groupValues[1].trim()
+                                    val chapter = match.groupValues[2].toInt()
+                                    val start = match.groupValues[3].toInt()
+                                    val end = match.groupValues[4].takeIf { it.isNotBlank() }?.toInt() ?: start
+                                    if (start < 1 || end < start) {
+                                        errors += reference
+                                    } else {
+                                        val verses = bibleDao.getVerseRange(translation.id, book, chapter, start, end)
+                                        if (verses.isEmpty() || verses.first().verseNumber != start) {
+                                            errors += reference
+                                        } else {
+                                            output += verses.joinToString("\\n") { verse ->
+                                                "${verse.bookName} ${verse.chapter}:${verse.verseNumber}  ${verse.text}"
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            resolvedText = output.joinToString("\\n\\n")
+                            verification = when {
+                                errors.isNotEmpty() && output.isNotEmpty() -> (if (english) "Verified some references in ${translation.displayName}; not found or invalid: " else "${translation.displayName} ውስጥ አንዳንድ ማጣቀሻዎች ተረጋግጠዋል፤ ያልተገኙ/ልክ ያልሆኑ፦ ") + errors.joinToString()
+                                errors.isNotEmpty() -> (if (english) "Could not verify: " else "ማረጋገጥ አልተቻለም፦ ") + errors.joinToString()
+                                else -> if (english) "Verified against ${translation.displayName}." else "በ${translation.displayName} ተረጋግጧል።"
+                            }
+                        }
+                    }
+                }
+            }) { Text(if (english) "Verify in Bible" else "በመጽሐፍ ቅዱስ አረጋግጥ") }
+        }
+        if (verification.isNotBlank()) Text(verification, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+        if (resolvedText.isNotBlank()) Text(resolvedText, style = MaterialTheme.typography.bodySmall)
     }
 }
 
