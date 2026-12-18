@@ -63,30 +63,36 @@ class BiblePackageImporterTest {
         context.deleteDatabase(databaseName)
 
         try {
-            Room.databaseBuilder(context, QalDatabase::class.java, databaseName)
+            val initialDb = Room.databaseBuilder(context, QalDatabase::class.java, databaseName)
                 .allowMainThreadQueries()
-                .build().use { db ->
-                    val imported = context.assets.open("bibles/amh_1962_nt.json").use {
-                        BiblePackageImporter.install(it, db.bibleDao())
-                    }
-                    assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, imported)
+                .build()
+            try {
+                val imported = context.assets.open("bibles/amh_1962_nt.json").use {
+                    BiblePackageImporter.install(it, initialDb.bibleDao())
                 }
+                assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, imported)
+            } finally {
+                initialDb.close()
+            }
 
-            Room.databaseBuilder(context, QalDatabase::class.java, databaseName)
+            val reopenedDb = Room.databaseBuilder(context, QalDatabase::class.java, databaseName)
                 .allowMainThreadQueries()
-                .build().use { reopened ->
-                    val availableEditions = reopened.bibleDao().observeAvailableTranslations().first()
-                    assertEquals(1, availableEditions.size)
-                    assertEquals(BiblePackageImporter.AMH_1962_NT_ID, availableEditions.single().id)
+                .build()
+            try {
+                val availableEditions = reopenedDb.bibleDao().observeAvailableTranslations().first()
+                assertEquals(1, availableEditions.size)
+                assertEquals(BiblePackageImporter.AMH_1962_NT_ID, availableEditions.single().id)
 
-                    val storedVerses = reopened.bibleDao()
-                        .getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID)
-                    assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, storedVerses.size)
-                    assertEquals(
-                        BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS,
-                        storedVerses.map { it.bookCode }.toSet().size
-                    )
-                }
+                val storedVerses = reopenedDb.bibleDao()
+                    .getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+                assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, storedVerses.size)
+                assertEquals(
+                    BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS,
+                    storedVerses.map { it.bookCode }.toSet().size
+                )
+            } finally {
+                reopenedDb.close()
+            }
         } finally {
             context.deleteDatabase(databaseName)
         }
