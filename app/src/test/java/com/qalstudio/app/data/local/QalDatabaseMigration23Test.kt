@@ -32,7 +32,7 @@ class QalDatabaseMigration23Test {
                     printedEdition, digitalRevision, corpusScope, copyrightNotice, rightsStatus
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
-                arrayOf(
+                arrayOf<Any?>(
                     "AMH_1962_NT", "Amharic New Testament", "am", "United Bible Societies",
                     "Non-commercial use", "https://example.test/license", 1, 1700000000L,
                     "https://example.test/source", "amh_usfm.zip", "a".repeat(64),
@@ -46,21 +46,21 @@ class QalDatabaseMigration23Test {
                     id, translationId, bookCode, bookName, bookOrder, chapter, verseNumber, text
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
-                arrayOf(101L, "AMH_1962_NT", "JHN", "John", 43, 3, 16, "For God so loved the world")
+                arrayOf<Any?>(101L, "AMH_1962_NT", "JHN", "John", 43, 3, 16, "For God so loved the world")
             )
             versionTwo.execSQL(
                 """
                 INSERT INTO sermon_drafts (id, title, passage, outline, createdAt, updatedAt)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
-                arrayOf("draft-v2-1", "God's Love", "John 3:16", "Introduction and three points", 100L, 200L)
+                arrayOf<Any?>("draft-v2-1", "God's Love", "John 3:16", "Introduction and three points", 100L, 200L)
             )
             versionTwo.execSQL(
                 """
                 INSERT INTO audio_recordings (id, title, filePath, durationMs, createdAt, recoveryState)
                 VALUES (?, ?, ?, ?, ?, ?)
                 """.trimIndent(),
-                arrayOf("recording-v2-1", "Sunday message", "/recordings/sunday.m4a", 240000L, 300L, "complete")
+                arrayOf<Any?>("recording-v2-1", "Sunday message", "/recordings/sunday.m4a", 240000L, 300L, "complete")
             )
         } finally {
             versionTwo.close()
