@@ -1,122 +1,153 @@
 package com.qalstudio.app.data.local
 
 import android.content.Context
-import androidx.room.Room
-import androidx.sqlite.db.SupportSQLiteOpenHelper
-import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
-import androidx.test.core.app.ApplicationProvider
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class QalDatabaseMigration23Test {
     @Test
-    fun roomOpensAndValidatesFullVersionThreeSchemaAfterVersionTwoMigration() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val name = "qal-room-migration-2-3-validation.db"
-        context.deleteDatabase(name)
+    fun exportedVersionTwoDatabaseMigratesAndPreservesEveryExistingDataDomain() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context: Context = instrumentation.targetContext
+        val databaseName = "qal-room-migration-2-3-exported-schema.db"
+        context.deleteDatabase(databaseName)
 
-        val legacy = FrameworkSQLiteOpenHelperFactory().create(
-            SupportSQLiteOpenHelper.Configuration.builder(context)
-                .name(name)
-                .callback(object : SupportSQLiteOpenHelper.Callback(2) {
-                    override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-                        createVersionTwoSchema(db)
-                        db.execSQL(
-                            "INSERT INTO bible_verses (translationId, bookCode, bookName, bookOrder, chapter, verseNumber, text) " +
-                                "VALUES ('AMH_1962_NT', 'MAT', 'Matthew', 40, 1, 1, 'First verse'), " +
-                                "('AMH_1962_NT', 'MAT', 'Matthew', 40, 1, 2, 'Second verse')"
-                        )
-                    }
-
-                    override fun onUpgrade(
-                        db: androidx.sqlite.db.SupportSQLiteDatabase,
-                        oldVersion: Int,
-                        newVersion: Int
-                    ) = error("Unexpected upgrade while creating version 2")
-                })
-                .build()
-        )
-        legacy.writableDatabase
-        legacy.close()
-
-        // Opening through Room invokes the production migration and Room's generated
-        // TableInfo/Index/Fts validation against the complete version-3 schema.
-        val upgraded = Room.databaseBuilder(context, QalDatabase::class.java, name)
-            .addMigrations(QalDatabase.MIGRATION_2_3)
-            .allowMainThreadQueries()
-            .build()
+        val helper = MigrationTestHelper(instrumentation, QalDatabase::class.java)
+        val versionTwo = helper.createDatabase(databaseName, 2)
         try {
-            val database = upgraded.openHelper.writableDatabase
-            assertEquals(3, database.version)
-            val verses = runBlocking { upgraded.bibleDao().getVersesForTranslation("AMH_1962_NT") }
-            assertEquals(2, verses.size)
-            assertEquals(1, verses[0].verseNumber)
-            assertEquals(1, verses[0].verseEndNumber)
-            assertEquals(2, verses[1].verseNumber)
-            assertEquals(2, verses[1].verseEndNumber)
-            assertNotNull(upgraded.sermonDao())
-            assertNotNull(upgraded.audioRecordingDao())
+            versionTwo.execSQL(
+                """
+                INSERT INTO bible_translations (
+                    id, displayName, languageCode, publisher, licenseName, licenseUrl,
+                    rightsVerified, importedAt, sourceUrl, sourceArchive, sourceArchiveSha256,
+                    printedEdition, digitalRevision, corpusScope, copyrightNotice, rightsStatus
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf(
+                    "AMH_1962_NT", "Amharic New Testament", "am", "United Bible Societies",
+                    "Non-commercial use", "https://example.test/license", 1, 1700000000L,
+                    "https://example.test/source", "amh_usfm.zip", "a".repeat(64),
+                    "1962 G.C.", "2003", "New Testament only", "Required copyright notice",
+                    "VERIFIED"
+                )
+            )
+            versionTwo.execSQL(
+                """
+                INSERT INTO bible_verses (
+                    id, translationId, bookCode, bookName, bookOrder, chapter, verseNumber, text
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf(101L, "AMH_1962_NT", "JHN", "John", 43, 3, 16, "For God so loved the world")
+            )
+            versionTwo.execSQL(
+                """
+                INSERT INTO sermon_drafts (id, title, passage, outline, createdAt, updatedAt)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf("draft-v2-1", "God's Love", "John 3:16", "Introduction and three points", 100L, 200L)
+            )
+            versionTwo.execSQL(
+                """
+                INSERT INTO audio_recordings (id, title, filePath, durationMs, createdAt, recoveryState)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """.trimIndent(),
+                arrayOf("recording-v2-1", "Sunday message", "/recordings/sunday.m4a", 240000L, 300L, "complete")
+            )
         } finally {
-            upgraded.close()
-            context.deleteDatabase(name)
+            versionTwo.close()
         }
-    }
 
-    private fun createVersionTwoSchema(db: androidx.sqlite.db.SupportSQLiteDatabase) {
-        db.execSQL(
-            "CREATE TABLE sermon_drafts (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, " +
-                "passage TEXT NOT NULL, outline TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)"
+        // This loads the committed Room-generated v2 JSON, applies the exact
+        // production Migration(2, 3), then validates the result against the
+        // committed Room-generated v3 JSON.
+        val migrated = helper.runMigrationsAndValidate(
+            databaseName,
+            3,
+            true,
+            QalDatabase.MIGRATION_2_3
         )
-        db.execSQL("CREATE INDEX index_sermon_drafts_updatedAt ON sermon_drafts(updatedAt)")
-        db.execSQL(
-            "CREATE TABLE audio_recordings (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, " +
-                "filePath TEXT NOT NULL, durationMs INTEGER NOT NULL, createdAt INTEGER NOT NULL, recoveryState TEXT NOT NULL)"
-        )
-        db.execSQL("CREATE INDEX index_audio_recordings_createdAt ON audio_recordings(createdAt)")
-        db.execSQL(
-            "CREATE TABLE bible_translations (id TEXT NOT NULL PRIMARY KEY, displayName TEXT NOT NULL, " +
-                "languageCode TEXT NOT NULL, publisher TEXT NOT NULL, licenseName TEXT NOT NULL, " +
-                "licenseUrl TEXT NOT NULL, rightsVerified INTEGER NOT NULL, importedAt INTEGER NOT NULL, " +
-                "sourceUrl TEXT NOT NULL DEFAULT '', sourceArchive TEXT NOT NULL DEFAULT '', " +
-                "sourceArchiveSha256 TEXT NOT NULL DEFAULT '', printedEdition TEXT NOT NULL DEFAULT '', " +
-                "digitalRevision TEXT NOT NULL DEFAULT '', corpusScope TEXT NOT NULL DEFAULT '', " +
-                "copyrightNotice TEXT NOT NULL DEFAULT '', rightsStatus TEXT NOT NULL DEFAULT 'UNVERIFIED')"
-        )
-        db.execSQL("CREATE INDEX index_bible_translations_languageCode_rightsVerified ON bible_translations(languageCode, rightsVerified)")
-        db.execSQL(
-            "CREATE TABLE bible_verses (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
-                "translationId TEXT NOT NULL, bookCode TEXT NOT NULL, bookName TEXT NOT NULL, " +
-                "bookOrder INTEGER NOT NULL, chapter INTEGER NOT NULL, verseNumber INTEGER NOT NULL, text TEXT NOT NULL)"
-        )
-        db.execSQL(
-            "CREATE UNIQUE INDEX index_bible_verses_translationId_bookOrder_chapter_verseNumber " +
-                "ON bible_verses(translationId, bookOrder, chapter, verseNumber)"
-        )
-        db.execSQL(
-            "CREATE VIRTUAL TABLE bible_verse_search USING FTS4(text, content=`bible_verses`, tokenize=unicode61)"
-        )
-        db.execSQL(
-            "CREATE TRIGGER room_fts_content_sync_bible_verse_search_BEFORE_UPDATE BEFORE UPDATE ON bible_verses BEGIN " +
-                "DELETE FROM bible_verse_search WHERE docid=old.id; END"
-        )
-        db.execSQL(
-            "CREATE TRIGGER room_fts_content_sync_bible_verse_search_BEFORE_DELETE BEFORE DELETE ON bible_verses BEGIN " +
-                "DELETE FROM bible_verse_search WHERE docid=old.id; END"
-        )
-        db.execSQL(
-            "CREATE TRIGGER room_fts_content_sync_bible_verse_search_AFTER_UPDATE AFTER UPDATE ON bible_verses BEGIN " +
-                "INSERT INTO bible_verse_search(docid, text) VALUES (new.id, new.text); END"
-        )
-        db.execSQL(
-            "CREATE TRIGGER room_fts_content_sync_bible_verse_search_AFTER_INSERT AFTER INSERT ON bible_verses BEGIN " +
-                "INSERT INTO bible_verse_search(docid, text) VALUES (new.id, new.text); END"
-        )
+        try {
+            assertEquals(3, migrated.version)
+
+            migrated.query(
+                "SELECT displayName, languageCode, publisher, licenseName, licenseUrl, rightsVerified, importedAt, sourceUrl, sourceArchive, sourceArchiveSha256, printedEdition, digitalRevision, corpusScope, copyrightNotice, rightsStatus FROM bible_translations WHERE id = 'AMH_1962_NT'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Amharic New Testament", cursor.getString(0))
+                assertEquals("am", cursor.getString(1))
+                assertEquals("United Bible Societies", cursor.getString(2))
+                assertEquals("Non-commercial use", cursor.getString(3))
+                assertEquals("https://example.test/license", cursor.getString(4))
+                assertEquals(1, cursor.getInt(5))
+                assertEquals(1700000000L, cursor.getLong(6))
+                assertEquals("https://example.test/source", cursor.getString(7))
+                assertEquals("amh_usfm.zip", cursor.getString(8))
+                assertEquals("a".repeat(64), cursor.getString(9))
+                assertEquals("1962 G.C.", cursor.getString(10))
+                assertEquals("2003", cursor.getString(11))
+                assertEquals("New Testament only", cursor.getString(12))
+                assertEquals("Required copyright notice", cursor.getString(13))
+                assertEquals("VERIFIED", cursor.getString(14))
+                assertFalse(cursor.moveToNext())
+            }
+
+            migrated.query(
+                "SELECT id, translationId, bookCode, bookName, bookOrder, chapter, verseNumber, verseEndNumber, text FROM bible_verses WHERE id = 101"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("AMH_1962_NT", cursor.getString(1))
+                assertEquals("JHN", cursor.getString(2))
+                assertEquals("John", cursor.getString(3))
+                assertEquals(43, cursor.getInt(4))
+                assertEquals(3, cursor.getInt(5))
+                assertEquals(16, cursor.getInt(6))
+                assertEquals(16, cursor.getInt(7))
+                assertEquals("For God so loved the world", cursor.getString(8))
+                assertFalse(cursor.moveToNext())
+            }
+
+            migrated.query(
+                "SELECT id, title, passage, outline, createdAt, updatedAt FROM sermon_drafts WHERE id = 'draft-v2-1'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("God's Love", cursor.getString(1))
+                assertEquals("John 3:16", cursor.getString(2))
+                assertEquals("Introduction and three points", cursor.getString(3))
+                assertEquals(100L, cursor.getLong(4))
+                assertEquals(200L, cursor.getLong(5))
+                assertFalse(cursor.moveToNext())
+            }
+
+            migrated.query(
+                "SELECT id, title, filePath, durationMs, createdAt, recoveryState FROM audio_recordings WHERE id = 'recording-v2-1'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals("Sunday message", cursor.getString(1))
+                assertEquals("/recordings/sunday.m4a", cursor.getString(2))
+                assertEquals(240000L, cursor.getLong(3))
+                assertEquals(300L, cursor.getLong(4))
+                assertEquals("complete", cursor.getString(5))
+                assertFalse(cursor.moveToNext())
+            }
+
+            migrated.query(
+                "SELECT COUNT(*) FROM bible_verse_search WHERE bible_verse_search MATCH 'loved'"
+            ).use { cursor ->
+                assertTrue(cursor.moveToFirst())
+                assertEquals(1, cursor.getInt(0))
+            }
+        } finally {
+            migrated.close()
+            context.deleteDatabase(databaseName)
+        }
     }
 }
