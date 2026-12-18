@@ -41,6 +41,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.util.UUID
 
 @Composable
@@ -138,19 +139,75 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     }
 }
 
-private object SermonDraftWriter {
+internal object SermonDraftWriter {
+    private const val OUTBOX = "qal_sermon_draft_outbox"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<Pair<Context, SermonDraftEntity>>(Channel.UNLIMITED)
+    @Volatile private var initialized = false
 
     init {
         scope.launch {
             for ((context, draft) in queue) {
-                runCatching { QalDatabase.get(context).sermonDao().save(draft) }
+                persistBeforeDatabaseWrite(context, draft)
             }
+        }
+    }
+
+    @Synchronized
+    fun initialize(context: Context) {
+        if (initialized) return
+        initialized = true
+        val appContext = context.applicationContext
+        scope.launch(Dispatchers.IO) {
+            val pending = appContext.getSharedPreferences(OUTBOX, Context.MODE_PRIVATE).all.values
+                .filterIsInstance<String>()
+                .mapNotNull { encoded -> runCatching { decode(encoded) }.getOrNull() }
+            pending.forEach { queue.send(appContext to it) }
         }
     }
 
     fun enqueue(context: Context, draft: SermonDraftEntity) {
         queue.trySend(context.applicationContext to draft)
+    }
+
+    private suspend fun persistBeforeDatabaseWrite(context: Context, draft: SermonDraftEntity) {
+        val preferences = context.getSharedPreferences(OUTBOX, Context.MODE_PRIVATE)
+        val encoded = encode(draft)
+        // Commit the outbox record on the IO worker before touching Room. If the
+        // process dies after this commit, initialize() replays it on next launch.
+        if (!preferences.edit().putString(draft.id, encoded).commit()) {
+            android.util.Log.e("QAL_SERMON", "Could not persist pending sermon draft ${draft.id}")
+            return
+        }
+        try {
+            QalDatabase.get(context).sermonDao().save(draft)
+            if (!preferences.edit().remove(draft.id).commit()) {
+                android.util.Log.w("QAL_SERMON", "Draft saved; stale outbox entry will be replayed: ${draft.id}")
+            }
+        } catch (error: Exception) {
+            // Keep the durable outbox entry for retry during the next app launch.
+            android.util.Log.e("QAL_SERMON", "Draft remains in durable outbox: ${draft.id}", error)
+        }
+    }
+
+    private fun encode(draft: SermonDraftEntity): String = JSONObject()
+        .put("id", draft.id)
+        .put("title", draft.title)
+        .put("passage", draft.passage)
+        .put("outline", draft.outline)
+        .put("createdAt", draft.createdAt)
+        .put("updatedAt", draft.updatedAt)
+        .toString()
+
+    private fun decode(encoded: String): SermonDraftEntity {
+        val json = JSONObject(encoded)
+        return SermonDraftEntity(
+            id = json.getString("id"),
+            title = json.getString("title"),
+            passage = json.getString("passage"),
+            outline = json.getString("outline"),
+            createdAt = json.getLong("createdAt"),
+            updatedAt = json.getLong("updatedAt")
+        )
     }
 }
