@@ -1,9 +1,11 @@
 package com.qalstudio.app.ui.screens
 
 import android.content.Context
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
 import com.qalstudio.app.data.local.SermonDao
 import com.qalstudio.app.data.local.SermonDraftEntity
+import com.qalstudio.app.data.local.QalDatabase
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -12,10 +14,12 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -40,6 +44,23 @@ class SermonDraftOutboxTest {
         override suspend fun delete(id: String) {
             if (stored?.id == id) stored = null
         }
+    }
+
+    @Test
+    fun enqueueIsNonBlockingAndAcknowledgesOnlyAfterRoomAndOutboxCommit() = runBlocking {
+        val context = context()
+        val id = "async-ack-${System.nanoTime()}"
+        val draft = SermonDraftEntity(id, "Async", "John 1:1", "outline", 1L, 10L)
+        var acknowledged: Boolean? = null
+
+        assertTrue(SermonDraftWriter.enqueue(context, draft) { acknowledged = it })
+        // The UI-facing call returns before the main-thread acknowledgement.
+        assertNull(acknowledged)
+        SermonDraftWriter.awaitIdle()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(true, acknowledged)
+        assertEquals(draft, QalDatabase.get(context).sermonDao().getDraft(id))
     }
 
     @Test
