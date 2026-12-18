@@ -105,6 +105,13 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Cache Robolectric instrumented Android SDK artifacts
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository/org/robolectric
+          key: ${{ runner.os }}-robolectric-4.14.1-sdk35-${{ hashFiles('app/build.gradle.kts', 'gradle/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-robolectric-4.14.1-sdk35-
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
@@ -114,7 +121,17 @@ jobs:
         with:
           gradle-version: "9.5.0"
       - run: gradle --version
-      - run: gradle --no-daemon assembleDebug
+      - name: Assemble debug APK
+        id: assemble
+        run: gradle --no-daemon assembleDebug
+      - name: Upload debug APK immediately after successful build
+        if: steps.assemble.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify Bible corpus is embedded in APK
         run: |
           python3 - <<'PY'
@@ -163,11 +180,3 @@ jobs:
               raise SystemExit("FAIL: JUnit reports contain failed tests or errors")
           print("PASS: :app:testDebugUnitTest executed a non-zero number of tests with no failures")
           PY
-      - name: Upload debug APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: qal-studio-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
