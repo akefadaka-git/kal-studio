@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -52,6 +53,42 @@ class BiblePackageImporterTest {
             assertEquals(3, stored.verseEndNumber)
         } finally {
             db.close()
+        }
+    }
+
+    @Test
+    fun bundledAmharicNewTestamentRemainsAvailableAfterDatabaseCloseAndReopen() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val databaseName = "bible-restart-verification.db"
+        context.deleteDatabase(databaseName)
+
+        try {
+            Room.databaseBuilder(context, QalDatabase::class.java, databaseName)
+                .allowMainThreadQueries()
+                .build().use { db ->
+                    val imported = context.assets.open("bibles/amh_1962_nt.json").use {
+                        BiblePackageImporter.install(it, db.bibleDao())
+                    }
+                    assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, imported)
+                }
+
+            Room.databaseBuilder(context, QalDatabase::class.java, databaseName)
+                .allowMainThreadQueries()
+                .build().use { reopened ->
+                    val availableEditions = reopened.bibleDao().observeAvailableTranslations().first()
+                    assertEquals(1, availableEditions.size)
+                    assertEquals(BiblePackageImporter.AMH_1962_NT_ID, availableEditions.single().id)
+
+                    val storedVerses = reopened.bibleDao()
+                        .getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+                    assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES, storedVerses.size)
+                    assertEquals(
+                        BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS,
+                        storedVerses.map { it.bookCode }.toSet().size
+                    )
+                }
+        } finally {
+            context.deleteDatabase(databaseName)
         }
     }
 
