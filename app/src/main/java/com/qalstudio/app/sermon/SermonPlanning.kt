@@ -15,7 +15,9 @@ data class SermonSection(
     val contextNotes: String = "",
     val mainPoints: String = "",
     val deliveryNotes: String = "",
-    val application: String = ""
+    val application: String = "",
+    val mainVerseText: String = "",
+    val supportingVerseText: String = ""
 )
 
 data class SermonPlan(
@@ -24,6 +26,7 @@ data class SermonPlan(
     val targetMinutes: Int = 34,
     val title: String = "",
     val mainPassage: String = "",
+    val mainPassageText: String = "",
     val audience: String = "",
     val purpose: String = "",
     val centralTruth: String = "",
@@ -155,7 +158,9 @@ object SermonPlanCodec {
                 .put("contextNotes", section.contextNotes)
                 .put("mainPoints", section.mainPoints)
                 .put("deliveryNotes", section.deliveryNotes)
-                .put("application", section.application))
+                .put("application", section.application)
+                .put("mainVerseText", section.mainVerseText)
+                .put("supportingVerseText", section.supportingVerseText))
         }
         return JSONObject()
             .put("format", FORMAT)
@@ -164,6 +169,7 @@ object SermonPlanCodec {
             .put("targetMinutes", plan.targetMinutes)
             .put("title", plan.title)
             .put("mainPassage", plan.mainPassage)
+            .put("mainPassageText", plan.mainPassageText)
             .put("audience", plan.audience)
             .put("purpose", plan.purpose)
             .put("centralTruth", plan.centralTruth)
@@ -186,6 +192,7 @@ object SermonPlanCodec {
             targetMinutes = json.optInt("targetMinutes", 34).coerceAtLeast(1),
             title = json.optString("title"),
             mainPassage = json.optString("mainPassage"),
+            mainPassageText = json.optString("mainPassageText"),
             audience = json.optString("audience"),
             purpose = json.optString("purpose"),
             centralTruth = json.optString("centralTruth"),
@@ -205,7 +212,9 @@ object SermonPlanCodec {
                     contextNotes = item.optString("contextNotes"),
                     mainPoints = item.optString("mainPoints"),
                     deliveryNotes = item.optString("deliveryNotes"),
-                    application = item.optString("application")
+                    application = item.optString("application"),
+                    mainVerseText = item.optString("mainVerseText"),
+                    supportingVerseText = item.optString("supportingVerseText")
                 )
             },
             speakerNotes = json.optString("speakerNotes")
