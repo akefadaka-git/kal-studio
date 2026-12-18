@@ -143,4 +143,18 @@ class BibleDaoTransactionTest {
         }
     }
 
+
+    @Test
+    fun searchResultsRetainVerseBridgeEndpoint() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(translation("AMH"), listOf(verse("AMH", 1, "Bridge search term", end = 3)))
+            val result = dao.searchVerses("\"Bridge\"", "AMH")
+            assertEquals(3, result.single().verseEndNumber)
+        } finally {
+            db.close()
+        }
+    }
+
 }
