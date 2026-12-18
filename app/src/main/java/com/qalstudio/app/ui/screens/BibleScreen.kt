@@ -149,7 +149,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                         }
                     }
                     Text(
-                        if (english) "QAL Studio follows the standard 66-book Protestant canon. The available AMH_1962 package is only the New Testament, not a complete Bible." else "QAL Studio መደበኛውን 66 መጻሕፍት ያለውን የፕሮቴስታንት ቀኖና ይከተላል። ያለው AMH_1962 ጥቅል አዲስ ኪዳንን ብቻ ይዟል፤ ሙሉ መጽሐፍ ቅዱስ አይደለም።",
+                        if (english) "Kal Studio follows the standard 66-book Protestant canon. The available AMH_1962 package is only the New Testament, not a complete Bible." else "Kal Studio መደበኛውን 66 መጻሕፍት ያለውን የፕሮቴስታንት ቀኖና ይከተላል። ያለው AMH_1962 ጥቅል አዲስ ኪዳንን ብቻ ይዟል፤ ሙሉ መጽሐፍ ቅዱስ አይደለም።",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
