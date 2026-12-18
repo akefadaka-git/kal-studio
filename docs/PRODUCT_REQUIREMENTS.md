@@ -25,6 +25,7 @@ Kal Studio (ቃል ስቱዲዮ) is a standalone Amharic-first Android applicati
 - Local audio recording and playback.
 - Offline access to locally available content.
 - Data export and deletion.
+- Offline, user-controlled full backup and restore covering sermons, Bible data, study annotations and recording audio.
 - Privacy-preserving permissions and storage.
 - No advertising, billing SDK, subscription gate or premium entitlement.
 
