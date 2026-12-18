@@ -67,6 +67,18 @@ object SermonTemplateCatalog {
 
     fun find(id: String): SermonTemplate = templates.firstOrNull { it.id == id } ?: templates.first()
 
+    /** Localizes only untouched generated blank-point labels; user-edited headings remain unchanged. */
+    fun displaySectionHeading(section: SermonSection, english: Boolean): String {
+        if (!section.id.startsWith("blank-")) return section.heading
+        val generatedIndex = section.id.removePrefix("blank-").toIntOrNull() ?: return section.heading
+        val englishDefault = "Main point $generatedIndex"
+        val amharicDefault = "ዋና ነጥብ $generatedIndex"
+        return when (section.heading) {
+            englishDefault, amharicDefault -> if (english) englishDefault else amharicDefault
+            else -> section.heading
+        }
+    }
+
     fun createBlankPlan(allowedMinutes: Int = 40): SermonPlan {
         val allowed = allowedMinutes.coerceAtLeast(1)
         val target = recommendedMinutes(allowed)
