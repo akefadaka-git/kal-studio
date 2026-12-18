@@ -62,6 +62,25 @@ object SermonTemplateCatalog {
 
     fun find(id: String): SermonTemplate = templates.firstOrNull { it.id == id } ?: templates.first()
 
+    fun createBlankPlan(allowedMinutes: Int = 40): SermonPlan {
+        val allowed = allowedMinutes.coerceAtLeast(1)
+        val target = recommendedMinutes(allowed)
+        val minutes = allocateMinutes(target, listOf(1, 1, 1))
+        return SermonPlan(
+            templateId = "blank",
+            allowedMinutes = allowed,
+            targetMinutes = target,
+            sections = (1..3).map { index ->
+                SermonSection(
+                    id = "blank-$index",
+                    heading = "Main point $index",
+                    purpose = "",
+                    minutes = minutes[index - 1]
+                )
+            }
+        )
+    }
+
     fun createPlan(templateId: String, allowedMinutes: Int = 40): SermonPlan {
         val template = find(templateId)
         val target = recommendedMinutes(allowedMinutes)
