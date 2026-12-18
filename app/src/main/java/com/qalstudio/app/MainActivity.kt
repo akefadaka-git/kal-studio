@@ -8,6 +8,7 @@ import com.qalstudio.app.audio.RecordingService
 import com.qalstudio.app.data.local.BiblePackageImporter
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.ui.QalStudioApp
+import com.qalstudio.app.ui.screens.SermonDraftWriter
 import com.qalstudio.app.ui.theme.QalTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,6 +17,7 @@ import java.io.FileNotFoundException
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        SermonDraftWriter.initialize(applicationContext)
         RecordingService.recoverPending(applicationContext)
         setContent {
             QalTheme {
