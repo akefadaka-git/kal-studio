@@ -102,8 +102,10 @@ jobs:
           assert len({v["bookCode"] for v in data["verses"]}) == 27
           assert len(data["verses"]) > 0
           assert data["translation"]["copyrightNotice"].strip()
+          assert data["translation"]["rightsVerified"] is True
+          assert data["translation"]["rightsStatus"] == "PUBLISHED_NON_COMMERCIAL_PERMISSION"
           assert data["translation"]["sourceArchiveSha256"] == "98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c"
-          print(f"PASS: {p} contains 27 NT books and {len(data['verses'])} verses; source archive digest matches pin")
+          print(f"PASS: {p} contains 27 NT books, {len(data['verses'])} verses, complete attribution and non-commercial permission metadata; source archive digest matches pin")
           PY
       - uses: actions/setup-java@v4
         with:
