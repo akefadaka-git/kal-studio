@@ -1,5 +1,6 @@
 package com.qalstudio.app.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,57 +22,72 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.data.local.SermonDraftEntity
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 
 @Composable
 fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
-    val context = LocalContext.current
+    val context = LocalContext.current.applicationContext
     val dao = remember { QalDatabase.get(context).sermonDao() }
     val drafts by dao.observeDrafts().collectAsState(initial = emptyList())
-    val scope = rememberCoroutineScope()
-    var draftId by remember { mutableStateOf<String?>(null) }
+    var draftId by remember { mutableStateOf(UUID.randomUUID().toString()) }
     var title by remember { mutableStateOf("") }
     var passage by remember { mutableStateOf("") }
     var outline by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("") }
 
-    fun saveDraft() {
-        if (title.isBlank()) {
-            status = if (english) "Add a title first." else "እባክህ ርዕስ አስገባ።"
-            return
-        }
-        val now = System.currentTimeMillis()
-        val id = draftId ?: UUID.randomUUID().toString()
-        draftId = id
-        scope.launch {
-            dao.save(
-                SermonDraftEntity(
-                    id, title.trim(), passage.trim(), outline,
-                    drafts.firstOrNull { it.id == id }?.createdAt ?: now, now
-                )
+    val currentDraft = rememberUpdatedState(
+        if (title.isNotBlank()) {
+            val now = System.currentTimeMillis()
+            SermonDraftEntity(
+                id = draftId,
+                title = title.trim(),
+                passage = passage.trim(),
+                outline = outline,
+                createdAt = drafts.firstOrNull { it.id == draftId }?.createdAt ?: now,
+                updatedAt = now
             )
-            status = if (english) "Saved on this device." else "በዚህ መሣሪያ ላይ ተቀምጧል።"
+        } else null
+    )
+
+    fun queueSave() {
+        val draft = currentDraft.value
+        if (draft == null) {
+            status = if (english) "Add a title first." else "እባክህ ርዕስ አስገባ።"
+        } else {
+            SermonDraftWriter.enqueue(context, draft)
+            status = if (english) "Save queued on this device." else "በዚህ መሣሪያ ላይ ለማስቀመጥ ተልኳል።"
         }
     }
 
     LaunchedEffect(title, passage, outline, draftId) {
         if (title.isNotBlank()) {
             delay(900)
-            saveDraft()
+            currentDraft.value?.let { SermonDraftWriter.enqueue(context, it) }
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            currentDraft.value?.let { SermonDraftWriter.enqueue(context, it) }
         }
     }
 
@@ -86,10 +102,11 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
         OutlinedTextField(passage, { passage = it }, Modifier.fillMaxWidth(), label = { Text(if (english) "Main Bible passage" else "ዋና የመጽሐፍ ቅዱስ ክፍል") }, singleLine = true)
         OutlinedTextField(outline, { outline = it }, Modifier.fillMaxWidth(), label = { Text(if (english) "Notes and outline" else "ማስታወሻና የስብከት አወቃቀር") }, minLines = 4)
         Row {
-            Button(onClick = { saveDraft() }) { Text(if (english) "Save now" else "አሁን አስቀምጥ") }
+            Button(onClick = { queueSave() }) { Text(if (english) "Save now" else "አሁን አስቀምጥ") }
             Spacer(Modifier.width(8.dp))
             OutlinedButton(onClick = {
-                draftId = null
+                queueSave()
+                draftId = UUID.randomUUID().toString()
                 title = ""
                 passage = ""
                 outline = ""
@@ -102,6 +119,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             items(drafts, key = { it.id }) { draft ->
                 Card(
                     Modifier.fillMaxWidth().clickable {
+                        queueSave()
                         draftId = draft.id
                         title = draft.title
                         passage = draft.passage
@@ -117,5 +135,22 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+private object SermonDraftWriter {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val queue = Channel<Pair<Context, SermonDraftEntity>>(Channel.UNLIMITED)
+
+    init {
+        scope.launch {
+            for ((context, draft) in queue) {
+                runCatching { QalDatabase.get(context).sermonDao().save(draft) }
+            }
+        }
+    }
+
+    fun enqueue(context: Context, draft: SermonDraftEntity) {
+        queue.trySend(context.applicationContext to draft)
     }
 }
