@@ -1,0 +1,48 @@
+package com.qalstudio.app.ui.screens
+
+import android.content.Context
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class BibleScreenDeviceAcceptanceTest {
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Before
+    fun startWithFreshLocalDatabase() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        context.deleteDatabase("qal-studio.db")
+    }
+
+    @Test
+    fun firstVisitAutomaticallyInstallsAndShowsBundledAmharicNewTestament() {
+        composeRule.setContent {
+            MaterialTheme {
+                BibleScreen(english = false)
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 30_000) {
+            composeRule.onNodeWithText("አዲስ ኪዳን — 1954 ዓ.ም.", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+
+        composeRule.onNodeWithText("አዲስ ኪዳን — 1954 ዓ.ም.", substring = true)
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("ቃሉን አንብብ")
+            .performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("ማቴዎስ")
+            .assertExists()
+    }
+}
