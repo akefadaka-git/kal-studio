@@ -144,6 +144,7 @@ internal object SermonDraftWriter {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val queue = Channel<Pair<Context, SermonDraftEntity>>(Channel.UNLIMITED)
     @Volatile private var initialized = false
+    private val lastEnqueuedAt = mutableMapOf<String, Long>()
 
     init {
         scope.launch {
@@ -167,7 +168,12 @@ internal object SermonDraftWriter {
     }
 
     fun enqueue(context: Context, draft: SermonDraftEntity) {
-        queue.trySend(context.applicationContext to draft)
+        val monotonicDraft = synchronized(lastEnqueuedAt) {
+            val nextTimestamp = maxOf(draft.updatedAt, (lastEnqueuedAt[draft.id] ?: Long.MIN_VALUE) + 1L)
+            lastEnqueuedAt[draft.id] = nextTimestamp
+            draft.copy(updatedAt = nextTimestamp)
+        }
+        queue.trySend(context.applicationContext to monotonicDraft)
     }
 
     private suspend fun persistBeforeDatabaseWrite(context: Context, draft: SermonDraftEntity) {
