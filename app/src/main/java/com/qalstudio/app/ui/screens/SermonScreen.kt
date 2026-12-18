@@ -241,8 +241,9 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
         plan.sections.forEachIndexed { index, section ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${index + 1}. ${section.heading} · ${section.minutes} ${if (english) "min" else "ደቂቃ"}", style = MaterialTheme.typography.titleSmall)
-                    SermonField(section.heading, { value -> persistPlan(plan.updateSection(index) { copy(heading = value) }) }, if (english) "Section heading" else "የክፍሉ ርዕስ")
+                    val displayHeading = SermonTemplateCatalog.displaySectionHeading(section, english)
+                    Text("${index + 1}. $displayHeading · ${section.minutes} ${if (english) "min" else "ደቂቃ"}", style = MaterialTheme.typography.titleSmall)
+                    SermonField(displayHeading, { value -> persistPlan(plan.updateSection(index) { copy(heading = value) }) }, if (english) "Section heading" else "የክፍሉ ርዕስ")
                     SermonField(section.purpose, { value -> persistPlan(plan.updateSection(index) { copy(purpose = value) }) }, if (english) "Section purpose" else "የክፍሉ ዓላማ", minLines = 2)
                     ScriptureReferenceField(section.mainReference, { value -> persistPlan(plan.updateSection(index) { copy(mainReference = value, mainVerseText = "") }) }, if (english) "Main Scripture reference" else "ዋና የመጽሐፍ ቅዱስ ማጣቀሻ", english, bibleDao, licensedTranslations) { text -> persistPlan(plan.updateSection(index) { copy(mainVerseText = text) }) }
                     ScriptureReferenceField(section.supportingReferences, { value -> persistPlan(plan.updateSection(index) { copy(supportingReferences = value, supportingVerseText = "") }) }, if (english) "Supporting references (separate with ;)" else "ተጨማሪ ማጣቀሻዎች (በ ; ይለዩ)", english, bibleDao, licensedTranslations) { text -> persistPlan(plan.updateSection(index) { copy(supportingVerseText = text) }) }
@@ -374,7 +375,7 @@ private fun SermonDeliveryPreview(plan: SermonPlan, english: Boolean, onBack: ()
         plan.sections.forEachIndexed { index, section ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("${index + 1}. ${section.heading}", style = MaterialTheme.typography.titleMedium)
+                    Text("${index + 1}. ${SermonTemplateCatalog.displaySectionHeading(section, english)}", style = MaterialTheme.typography.titleMedium)
                     Text("${section.minutes} ${if (english) "min" else "ደቂቃ"}", color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
                     if (section.purpose.isNotBlank()) Text(section.purpose, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     if (section.mainReference.isNotBlank()) Text(section.mainReference, style = MaterialTheme.typography.titleSmall)
