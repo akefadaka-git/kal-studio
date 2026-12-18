@@ -26,6 +26,15 @@ class SermonPlanningTest {
     }
 
     @Test
+    fun blankSermonStartsWithEditableEmptyPointsAndCompleteTimeBudget() {
+        val blank = SermonTemplateCatalog.createBlankPlan(40)
+        assertEquals("blank", blank.templateId)
+        assertEquals(34, blank.targetMinutes)
+        assertEquals(34, blank.sections.sumOf { it.minutes })
+        assertTrue(blank.sections.all { it.mainReference.isEmpty() && it.contextNotes.isEmpty() && it.mainPoints.isEmpty() })
+    }
+
+    @Test
     fun allocationsAlwaysSumToRequestedTarget() {
         listOf(1, 7, 15, 32, 34, 36, 60, 90, 120).forEach { target ->
             val allocation = SermonTemplateCatalog.allocateMinutes(target, listOf(10, 20, 30, 25, 15))
