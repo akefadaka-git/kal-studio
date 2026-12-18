@@ -11,6 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlinx.coroutines.runBlocking
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -54,7 +55,7 @@ class QalDatabaseMigration23Test {
         try {
             val database = upgraded.openHelper.writableDatabase
             assertEquals(3, database.version)
-            val verses = upgraded.bibleDao().getVersesForTranslation("AMH_1962_NT")
+            val verses = runBlocking { upgraded.bibleDao().getVersesForTranslation("AMH_1962_NT") }
             assertEquals(2, verses.size)
             assertEquals(1, verses[0].verseNumber)
             assertEquals(1, verses[0].verseEndNumber)
