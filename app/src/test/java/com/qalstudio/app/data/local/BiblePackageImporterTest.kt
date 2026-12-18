@@ -108,6 +108,8 @@ class BiblePackageImporterTest {
             assertEquals(BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS, verses.map { it.bookCode }.toSet().size)
             assertTrue(verses.all { it.text.isNotBlank() })
             val translation = db.bibleDao().getTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+            assertEquals(BiblePackageImporter.AMH_1962_NT_DISPLAY_NAME, translation?.displayName)
+            assertEquals(BiblePackageImporter.AMH_1962_NT_PRINTED_EDITION, translation?.printedEdition)
             assertEquals(true, translation?.rightsVerified)
             assertEquals("PUBLISHED_NON_COMMERCIAL_PERMISSION", translation?.rightsStatus)
 
