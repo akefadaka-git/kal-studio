@@ -63,7 +63,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     val bibleDao = remember { QalDatabase.get(context).bibleDao() }
     val licensedTranslations by bibleDao.observeLicensedTranslations().collectAsState(initial = emptyList())
     var draftId by remember { mutableStateOf(UUID.randomUUID().toString()) }
-    var plan by remember { mutableStateOf(SermonTemplateCatalog.createPlan("expository")) }
+    var plan by remember { mutableStateOf(SermonTemplateCatalog.createBlankPlan()) }
     var status by remember { mutableStateOf("") }
     var templateMenu by remember { mutableStateOf(false) }
     var deliveryMode by remember { mutableStateOf(false) }
