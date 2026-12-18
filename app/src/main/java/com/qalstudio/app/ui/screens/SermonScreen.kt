@@ -1,6 +1,8 @@
 package com.qalstudio.app.ui.screens
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.util.AtomicFile
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +47,7 @@ import com.qalstudio.app.sermon.SermonPlan
 import com.qalstudio.app.sermon.SermonPlanCodec
 import com.qalstudio.app.sermon.SermonSection
 import com.qalstudio.app.sermon.SermonTemplateCatalog
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -505,19 +508,35 @@ private fun SermonPlan.updateSection(index: Int, update: SermonSection.() -> Ser
 internal object SermonDraftWriter {
     private const val OUTBOX_DIRECTORY = "sermon-draft-outbox"
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val queue = Channel<Pair<Context, SermonDraftEntity>>(Channel.UNLIMITED)
-    @Volatile private var initialized = false
-    private val lastEnqueuedAt = mutableMapOf<String, Long>()
+    private val queue = Channel<QueueItem>(Channel.UNLIMITED)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val outboxLock = Any()
+    @Volatile private var initialized = false
+
+    private sealed interface QueueItem {
+        data class Save(
+            val context: Context,
+            val draft: SermonDraftEntity,
+            val onDurable: ((Boolean) -> Unit)? = null
+        ) : QueueItem
+        data class Barrier(val completed: CompletableDeferred<Unit>) : QueueItem
+    }
 
     init {
         scope.launch {
-            for ((context, draft) in queue) {
-                try {
-                    QalDatabase.get(context).sermonDao().saveIfNewer(draft)
-                    removeOutboxIfUnchanged(context, draft)
-                } catch (error: Exception) {
-                    android.util.Log.e("QAL_SERMON", "Draft remains in durable outbox: ${draft.id}", error)
+            for (item in queue) {
+                when (item) {
+                    is QueueItem.Save -> {
+                        val saved = runCatching {
+                            processDraft(item.context, item.draft, QalDatabase.get(item.context).sermonDao())
+                        }.onFailure { error ->
+                            android.util.Log.e("QAL_SERMON", "Draft remains in durable outbox: ${item.draft.id}", error)
+                        }.getOrDefault(false)
+                        item.onDurable?.let { callback ->
+                            mainHandler.post { callback(saved) }
+                        }
+                    }
+                    is QueueItem.Barrier -> item.completed.complete(Unit)
                 }
             }
         }
@@ -529,37 +548,76 @@ internal object SermonDraftWriter {
         initialized = true
         val appContext = context.applicationContext
         scope.launch(Dispatchers.IO) {
-            pendingOutbox(appContext).forEach { draft -> queue.send(appContext to draft) }
-        }
-    }
-
-    fun enqueue(context: Context, draft: SermonDraftEntity): Boolean {
-        val monotonicDraft = synchronized(lastEnqueuedAt) {
-            val nextTimestamp = maxOf(draft.updatedAt, (lastEnqueuedAt[draft.id] ?: Long.MIN_VALUE) + 1L)
-            lastEnqueuedAt[draft.id] = nextTimestamp
-            draft.copy(updatedAt = nextTimestamp)
-        }
-        val appContext = context.applicationContext
-        if (!persistOutbox(appContext, monotonicDraft)) return false
-        return queue.trySend(appContext to monotonicDraft).isSuccess
-    }
-
-    internal fun persistOutbox(context: Context, draft: SermonDraftEntity): Boolean = synchronized(outboxLock) {
-        runCatching {
-            val file = outboxFile(context, draft.id)
-            file.parentFile?.mkdirs()
-            val atomic = AtomicFile(file)
-            val output = atomic.startWrite()
-            try {
-                output.write(encode(draft).toByteArray(Charsets.UTF_8))
-                output.fd.sync()
-                atomic.finishWrite(output)
-            } catch (error: Exception) {
-                atomic.failWrite(output)
-                throw error
+            pendingOutbox(appContext).forEach { draft ->
+                queue.send(QueueItem.Save(appContext, draft))
             }
-        }.isSuccess
+        }
     }
+
+    /**
+     * Non-blocking UI contract: true means accepted into the ordered in-process
+     * queue, not yet durable. onDurable(true) is posted to the main thread only
+     * after the outbox is fsynced, Room contains the exact snapshot, and cleanup
+     * succeeds. A failed write leaves the outbox for startup recovery when possible.
+     */
+    fun enqueue(
+        context: Context,
+        draft: SermonDraftEntity,
+        onDurable: ((Boolean) -> Unit)? = null
+    ): Boolean = queue.trySend(
+        QueueItem.Save(context.applicationContext, draft, onDurable)
+    ).isSuccess
+
+    internal suspend fun awaitIdle() {
+        val completed = CompletableDeferred<Unit>()
+        queue.send(QueueItem.Barrier(completed))
+        completed.await()
+    }
+
+    internal suspend fun processDraft(
+        context: Context,
+        draft: SermonDraftEntity,
+        dao: com.qalstudio.app.data.local.SermonDao
+    ): Boolean {
+        val existing = dao.getDraft(draft.id)
+        val nextAfterExisting = when (existing?.updatedAt) {
+            null -> draft.updatedAt
+            Long.MAX_VALUE -> throw IllegalStateException("Sermon draft timestamp exhausted.")
+            else -> existing.updatedAt + 1L
+        }
+        // A wall-clock rollback or same-millisecond edit must never make a new
+        // edit older than the Room row it is intended to replace.
+        val normalized = draft.copy(updatedAt = maxOf(draft.updatedAt, nextAfterExisting))
+
+        // The durable recovery point is written on Dispatchers.IO before Room.
+        if (!persistOutbox(context, normalized)) return false
+        dao.saveIfNewer(normalized)
+
+        // saveIfNewer may intentionally skip a conflicting write. Never delete
+        // the recovery copy unless Room proves it contains this exact snapshot.
+        val persisted = dao.getDraft(normalized.id)
+        if (persisted != normalized) return false
+
+        return removeOutboxIfUnchanged(context, normalized)
+    }
+
+    internal fun persistOutbox(context: Context, draft: SermonDraftEntity): Boolean =
+        synchronized(outboxLock) {
+            runCatching {
+                val file = outboxFile(context, draft.id)
+                file.parentFile?.mkdirs()
+                val atomic = AtomicFile(file)
+                val output = atomic.startWrite()
+                try {
+                    output.write(encode(draft).toByteArray(Charsets.UTF_8))
+                    output.fd.sync()
+                    atomic.finishWrite(output)
+                } catch (error: Exception) {
+                    atomic.failWrite(output)
+                    throw error
+                }
+            }.isSuccess
+        }
 
     internal fun pendingOutbox(context: Context): List<SermonDraftEntity> {
         val directory = File(context.filesDir, OUTBOX_DIRECTORY)
