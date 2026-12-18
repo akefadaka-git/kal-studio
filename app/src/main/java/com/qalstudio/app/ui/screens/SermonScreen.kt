@@ -234,7 +234,8 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             }
         }
 
-        Text((if (english) "INTRODUCTION · " else "መግቢያ · ") + plan.introductionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)\n        SermonField(plan.introduction, { persistPlan(plan.copy(introduction = it)) }, if (english) "Introduction — connect the audience to the passage" else "መግቢያ — አድማጮችን ከጽሑፉ ጋር ያገናኙ", minLines = 3)
+        Text((if (english) "INTRODUCTION · " else "መግቢያ · ") + plan.introductionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        SermonField(plan.introduction, { persistPlan(plan.copy(introduction = it)) }, if (english) "Introduction — connect the audience to the passage" else "መግቢያ — አድማጮችን ከጽሑፉ ጋር ያገናኙ", minLines = 3)
 
         Text(if (english) "MESSAGE MOVEMENTS" else "የመልእክቱ ዋና ክፍሎች", style = MaterialTheme.typography.titleMedium)
         plan.sections.forEachIndexed { index, section ->
@@ -253,7 +254,8 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             }
         }
 
-        Text((if (english) "CONCLUSION · " else "መደምደሚያ · ") + plan.conclusionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)\n        SermonField(plan.conclusion, { persistPlan(plan.copy(conclusion = it)) }, if (english) "Conclusion — summary and clear call to action" else "መደምደሚያ — ማጠቃለያና ግልጽ ጥሪ", minLines = 3)
+        Text((if (english) "CONCLUSION · " else "መደምደሚያ · ") + plan.conclusionMinutes + (if (english) " min" else " ደቂቃ"), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        SermonField(plan.conclusion, { persistPlan(plan.copy(conclusion = it)) }, if (english) "Conclusion — summary and clear call to action" else "መደምደሚያ — ማጠቃለያና ግልጽ ጥሪ", minLines = 3)
         SermonField(plan.speakerNotes, { persistPlan(plan.copy(speakerNotes = it)) }, if (english) "Private speaker notes" else "የግል የአቅራቢ ማስታወሻ", minLines = 2)
 
         Row {
