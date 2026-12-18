@@ -148,7 +148,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                 items(results, key = { it.id }) { verse ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${verse.bookName} ${verse.chapter}:${verse.verseNumber}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                            Text("${verse.bookName} ${verse.chapter}:${verse.verseNumber}" + if (verse.verseEndNumber > verse.verseNumber) "–${verse.verseEndNumber}" else "", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                             Text(verse.text)
                         }
                     }
