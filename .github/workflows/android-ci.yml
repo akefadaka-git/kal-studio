@@ -165,8 +165,6 @@ jobs:
       - run: gradle --no-daemon test
       - name: Run Android emulator backup/restore acceptance
         uses: reactivecircus/android-emulator-runner@v2.34.0
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
