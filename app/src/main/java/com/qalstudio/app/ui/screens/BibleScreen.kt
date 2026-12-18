@@ -88,7 +88,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
             verses.size != BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES ||
                 verses.map { it.bookCode }.toSet().size != BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS ||
                 installedEdition?.displayName != BiblePackageImporter.AMH_1962_NT_DISPLAY_NAME ||
-                installedEdition.printedEdition != BiblePackageImporter.AMH_1962_NT_PRINTED_EDITION
+                installedEdition?.printedEdition != BiblePackageImporter.AMH_1962_NT_PRINTED_EDITION
         }
         if (needsInstall) installBundledEdition()
     }
