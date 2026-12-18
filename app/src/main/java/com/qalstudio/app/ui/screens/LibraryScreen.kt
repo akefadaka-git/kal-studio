@@ -13,88 +13,271 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LibraryBooks
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Card
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.qalstudio.app.data.local.AudioRecordingEntity
+import com.qalstudio.app.data.local.BibleBookmarkEntity
+import com.qalstudio.app.data.local.BibleHighlightEntity
+import com.qalstudio.app.data.local.BibleStudyNoteEntity
 import com.qalstudio.app.data.local.QalDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
 fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val dao = remember { QalDatabase.get(context).audioRecordingDao() }
-    val recordings by dao.observeRecordings().collectAsState(initial = emptyList())
+    val database = remember { QalDatabase.get(context) }
+    val audioDao = database.audioRecordingDao()
+    val studyDao = database.bibleStudyDao()
+    val recordings by audioDao.observeRecordings().collectAsState(initial = emptyList())
+    val bookmarks by studyDao.observeBookmarks().collectAsState(initial = emptyList())
+    val highlights by studyDao.observeHighlights().collectAsState(initial = emptyList())
+    val notes by studyDao.observeNotes().collectAsState(initial = emptyList())
+    val scope = rememberCoroutineScope()
+    var selectedTab by remember { mutableStateOf(0) }
     var player by remember { mutableStateOf<MediaPlayer?>(null) }
     var playingId by remember { mutableStateOf<String?>(null) }
+    var deleteRecording by remember { mutableStateOf<AudioRecordingEntity?>(null) }
+    var feedback by remember { mutableStateOf("") }
 
     DisposableEffect(Unit) {
-        onDispose { player?.release(); player = null }
+        onDispose {
+            player?.release()
+            player = null
+        }
     }
 
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    fun stopPlayback() {
+        runCatching { player?.stop() }
+        player?.release()
+        player = null
+        playingId = null
+    }
+
+    fun playRecording(recording: AudioRecordingEntity) {
+        stopPlayback()
+        val file = File(recording.filePath)
+        if (!file.isFile || file.length() == 0L) {
+            feedback = if (english) "Recording file is missing or empty." else "የቅጂ ፋይሉ የለም ወይም ባዶ ነው።"
+            return
+        }
+        runCatching {
+            MediaPlayer().also { mediaPlayer ->
+                player = mediaPlayer
+                playingId = recording.id
+                mediaPlayer.setDataSource(file.absolutePath)
+                mediaPlayer.setOnPreparedListener { it.start() }
+                mediaPlayer.setOnCompletionListener {
+                    it.release()
+                    player = null
+                    playingId = null
+                }
+                mediaPlayer.setOnErrorListener { failed, _, _ ->
+                    failed.release()
+                    player = null
+                    playingId = null
+                    feedback = if (english) "Unable to play this recording." else "ይህን ቅጂ ማጫወት አልተቻለም።"
+                    true
+                }
+                mediaPlayer.prepareAsync()
+            }
+        }.onFailure {
+            stopPlayback()
+            feedback = if (english) "Unable to open this recording." else "ቅጂውን መክፈት አልተቻለም።"
+        }
+    }
+
+    val tabs = if (english) listOf("Recordings", "Bookmarks", "Highlights", "Notes")
+        else listOf("ቅጂዎች", "ዕልባቶች", "ማድመቂያዎች", "ማስታወሻዎች")
+
+    Column(
+        modifier.fillMaxSize().padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Row {
             Icon(Icons.Default.LibraryBooks, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.width(10.dp))
             Text(if (english) "Your library" else "የእኔ ቤተ መጻሕፍት", style = MaterialTheme.typography.headlineSmall)
         }
-        Text(if (english) "Sermon recordings are private to this device." else "የስብከት ቅጂዎች በዚህ መሣሪያ የግል ማከማቻ ውስጥ ይቀመጣሉ።", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        if (recordings.isEmpty()) {
-            Card(Modifier.fillMaxWidth()) {
-                Text(if (english) "No recordings yet." else "ገና ቅጂ የለም።", Modifier.padding(18.dp))
+        Text(
+            if (english) "Your recordings and Scripture study material stay private on this device."
+            else "የድምፅ ቅጂዎችዎና የመጽሐፍ ቅዱስ ጥናት ሥራዎችዎ በዚህ መሣሪያ የግል ማከማቻ ውስጥ ይቀመጣሉ።",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        TabRow(selectedTabIndex = selectedTab) {
+            tabs.forEachIndexed { index, label ->
+                Tab(
+                    selected = selectedTab == index,
+                    onClick = { selectedTab = index },
+                    text = { Text(label, maxLines = 1) }
+                )
             }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(recordings, key = { it.id }) { recording ->
-                    Card(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(recording.title, style = MaterialTheme.typography.titleMedium)
-                            Text("${recording.durationMs / 1000}s · ${recording.recoveryState}", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Button(onClick = {
-                                if (playingId == recording.id) {
-                                    player?.stop()
-                                    player?.release()
-                                    player = null
-                                    playingId = null
-                                } else {
-                                    player?.release()
-                                    val file = File(recording.filePath)
-                                    if (file.exists()) {
-                                        player = MediaPlayer().apply {
-                                            setDataSource(file.absolutePath)
-                                            setOnCompletionListener {
-                                                it.release()
-                                                player = null
-                                                playingId = null
-                                            }
-                                            prepare()
-                                            start()
+        }
+        if (feedback.isNotBlank()) {
+            Text(feedback, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+        }
+        when (selectedTab) {
+            0 -> {
+                if (recordings.isEmpty()) {
+                    EmptyLibraryState(english, if (english) "No recordings yet." else "ገና ቅጂ የለም።")
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        items(recordings, key = { it.id }) { recording ->
+                            Card(Modifier.fillMaxWidth()) {
+                                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(recording.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(
+                                        "${recording.durationMs / 1000}s · ${recording.recoveryState}",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = {
+                                            if (playingId == recording.id) stopPlayback() else playRecording(recording)
+                                        }) {
+                                            Text(if (playingId == recording.id) {
+                                                if (english) "Stop" else "አቁም"
+                                            } else {
+                                                if (english) "Play" else "አጫውት"
+                                            })
                                         }
-                                        playingId = recording.id
+                                        OutlinedButton(onClick = { deleteRecording = recording }) {
+                                            Text(if (english) "Delete" else "ሰርዝ")
+                                        }
                                     }
                                 }
-                            }) {
-                                Text(if (playingId == recording.id) {
-                                    if (english) "Stop playback" else "ማጫወት አቁም"
-                                } else {
-                                    if (english) "Play recording" else "ቅጂውን አጫውት"
-                                })
                             }
                         }
                     }
                 }
             }
+            1 -> {
+                if (bookmarks.isEmpty()) EmptyLibraryState(english, if (english) "No bookmarks yet. Save a verse from the Bible reader." else "ገና ዕልባት የለም። ከመጽሐፍ ቅዱስ አንባቢው ጥቅስ ያስቀምጡ።")
+                else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(bookmarks, key = { it.id }) { bookmark ->
+                        AnnotationCard(
+                            title = bookmark.label,
+                            reference = reference(bookmark.bookName, bookmark.chapter, bookmark.verseNumber, bookmark.verseEndNumber),
+                            onDelete = { scope.launch(Dispatchers.IO) { studyDao.deleteBookmark(bookmark.id) } },
+                            english = english
+                        )
+                    }
+                }
+            }
+            2 -> {
+                if (highlights.isEmpty()) EmptyLibraryState(english, if (english) "No highlighted verses yet." else "ገና የተደመቀ ጥቅስ የለም።")
+                else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(highlights, key = { it.id }) { highlight ->
+                        AnnotationCard(
+                            title = if (english) "Yellow highlight" else "ቢጫ ማድመቂያ",
+                            reference = reference(highlight.bookName, highlight.chapter, highlight.verseNumber, highlight.verseEndNumber),
+                            onDelete = { scope.launch(Dispatchers.IO) { studyDao.deleteHighlight(highlight.id) } },
+                            english = english
+                        )
+                    }
+                }
+            }
+            else -> {
+                if (notes.isEmpty()) EmptyLibraryState(english, if (english) "No study notes yet. Add a note from any verse in the Bible reader." else "ገና የጥናት ማስታወሻ የለም። በመጽሐፍ ቅዱስ አንባቢው ከማንኛውም ጥቅስ ላይ ማስታወሻ ያክሉ።")
+                else LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    items(notes, key = { it.id }) { note ->
+                        NoteCard(
+                            note = note,
+                            onDelete = { scope.launch(Dispatchers.IO) { studyDao.deleteNote(note.id) } },
+                            english = english
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val pendingDelete = deleteRecording
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { deleteRecording = null },
+            title = { Text(if (english) "Delete recording?" else "ቅጂው ይሰረዝ?") },
+            text = {
+                Text(if (english) "This permanently deletes the audio file and its library entry from this device."
+                    else "ይህ የድምፅ ፋይሉንና የቤተ መጻሕፍት መዝገቡን ከዚህ መሣሪያ በቋሚነት ይሰርዛል።")
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (playingId == pendingDelete.id) stopPlayback()
+                    scope.launch(Dispatchers.IO) {
+                        File(pendingDelete.filePath).delete()
+                        audioDao.delete(pendingDelete.id)
+                    }
+                    deleteRecording = null
+                    feedback = if (english) "Recording deleted." else "ቅጂው ተሰርዟል።"
+                }) { Text(if (english) "Delete" else "ሰርዝ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteRecording = null }) {
+                    Text(if (english) "Cancel" else "ተወው")
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun EmptyLibraryState(english: Boolean, message: String) {
+    Card(Modifier.fillMaxWidth()) {
+        Text(message, Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun AnnotationCard(
+    title: String,
+    reference: String,
+    onDelete: () -> Unit,
+    english: Boolean
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(reference, color = MaterialTheme.colorScheme.secondary)
+            TextButton(onClick = onDelete) { Text(if (english) "Remove" else "አስወግድ") }
         }
     }
 }
+
+@Composable
+private fun NoteCard(
+    note: BibleStudyNoteEntity,
+    onDelete: () -> Unit,
+    english: Boolean
+) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(note.title, style = MaterialTheme.typography.titleMedium)
+            Text(reference(note.bookName, note.chapter, note.verseNumber, note.verseEndNumber), color = MaterialTheme.colorScheme.secondary)
+            Text(note.content, style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = onDelete) { Text(if (english) "Delete note" else "ማስታወሻውን ሰርዝ") }
+        }
+    }
+}
+
+private fun reference(book: String, chapter: Int, start: Int, end: Int): String =
+    "$book $chapter:$start" + if (end > start) "–$end" else ""
