@@ -84,9 +84,11 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     LaunchedEffect(Unit) {
         val needsInstall = withContext(Dispatchers.IO) {
             val verses = dao.getVersesForTranslation(BiblePackageImporter.AMH_1962_NT_ID)
+            val installedEdition = dao.getTranslation(BiblePackageImporter.AMH_1962_NT_ID)
             verses.size != BiblePackageImporter.EXPECTED_AMH_1962_NT_VERSES ||
                 verses.map { it.bookCode }.toSet().size != BiblePackageImporter.EXPECTED_AMH_1962_NT_BOOKS ||
-                dao.getTranslation(BiblePackageImporter.AMH_1962_NT_ID) == null
+                installedEdition?.displayName != BiblePackageImporter.AMH_1962_NT_DISPLAY_NAME ||
+                installedEdition.printedEdition != BiblePackageImporter.AMH_1962_NT_PRINTED_EDITION
         }
         if (needsInstall) installBundledEdition()
     }
