@@ -28,8 +28,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import com.qalstudio.app.data.local.ProtestantCanon66
 import com.qalstudio.app.data.local.BiblePackageImporter
+import com.qalstudio.app.data.local.BibleBootstrap
+import com.qalstudio.app.data.local.BibleBootstrapResult
 import com.qalstudio.app.data.local.BibleVerseEntity
 import com.qalstudio.app.data.local.QalDatabase
 import kotlinx.coroutines.Dispatchers
@@ -42,6 +43,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     val database = remember { QalDatabase.get(context) }
     val dao = database.bibleDao()
     val translations by dao.observeAvailableTranslations().collectAsState(initial = emptyList())
+    val bootstrap by BibleBootstrap.state.collectAsState()
     val scope = rememberCoroutineScope()
     var selectedTranslationId by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
@@ -94,6 +96,26 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
         Text(if (english) "Bible library" else "የመጽሐፍ ቅዱስ ቤተ መጻሕፍት", style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) }) {
             Text(if (english) "Import Bible package" else "የመጽሐፍ ቅዱስ ጥቅል ጫን")
+        }
+        if (bootstrap is BibleBootstrapResult.Installing) {
+            Text(if (english) "Installing bundled Amharic New Testament…" else "የአማርኛ አዲስ ኪዳን በመጫን ላይ…")
+        }
+        if (bootstrap is BibleBootstrapResult.Installed) {
+            val count = (bootstrap as BibleBootstrapResult.Installed).verseCount
+            Text(if (english) "Bundled Bible installed: $count verses." else "የተካተተው መጽሐፍ ቅዱስ ተጭኗል፦ $count ጥቅሶች።", color = MaterialTheme.colorScheme.primary)
+        }
+        if (bootstrap is BibleBootstrapResult.Failed) {
+            Card {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (english) "Automatic Bible installation failed." else "ራስ-ሰር የመጽሐፍ ቅዱስ ጭነት አልተሳካም።", color = MaterialTheme.colorScheme.error)
+                    Text((bootstrap as BibleBootstrapResult.Failed).message)
+                    Button(onClick = {
+                        scope.launch(Dispatchers.IO) { BibleBootstrap.install(context) }
+                    }) {
+                        Text(if (english) "Retry bundled Bible installation" else "የመጽሐፍ ቅዱስ ጭነትን እንደገና ሞክር")
+                    }
+                }
+            }
         }
         if (translations.isEmpty()) {
             Card {
