@@ -344,6 +344,14 @@ abstract class QalDatabase : RoomDatabase() {
             ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
         }
 
+        /** Closes the cached application database so instrumentation can create a truly fresh file. */
+        internal fun resetForTests() {
+            synchronized(this) {
+                instance?.close()
+                instance = null
+            }
+        }
+
         private val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE bible_translations ADD COLUMN sourceUrl TEXT NOT NULL DEFAULT ''")
