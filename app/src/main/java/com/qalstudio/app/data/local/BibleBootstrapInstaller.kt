@@ -35,7 +35,7 @@ class BibleBootstrapInstaller(
             markInstalled()
             BibleBootstrapResult.Installed(count)
         } catch (_: FileNotFoundException) {
-            BibleBootstrapResult.Failed("Bundled Amharic Bible package is missing from this build.")
+            BibleBootstrapResult.Failed("Bundled complete Amharic 66-book Bible package is missing from this build.")
         } catch (error: Exception) {
             BibleBootstrapResult.Failed(error.message?.takeIf { it.isNotBlank() }
                 ?: "The bundled Bible package could not be installed. Please retry.")
@@ -53,18 +53,18 @@ object BibleBootstrap {
         val preferences = context.getSharedPreferences("qal_bible_bootstrap", Context.MODE_PRIVATE)
         val installer = BibleBootstrapInstaller(
             isInstalled = {
-                val preferenceMarker = preferences.getBoolean("amh_1962_nt_installed", false)
+                val preferenceMarker = preferences.getBoolean("amh_full_66_installed", false)
                 val databaseHasEdition = runBlocking {
-                    QalDatabase.get(context).bibleDao().getTranslation(TrustedBibleSourceRegistry.AMH_1962_NT_ID) != null
+                    QalDatabase.get(context).bibleDao().getTranslation(TrustedBibleSourceRegistry.AMH_FULL_ID) != null
                 }
                 isBibleBootstrapComplete(preferenceMarker, databaseHasEdition)
             },
             markInstalled = {
-                check(preferences.edit().putBoolean("amh_1962_nt_installed", true).commit()) {
+                check(preferences.edit().putBoolean("amh_full_66_installed", true).commit()) {
                     "Bible installation succeeded, but completion could not be saved."
                 }
             },
-            openPackage = { context.assets.open("bibles/amh_1962_nt.json") },
+            openPackage = { context.assets.open("bibles/amh_full_66.json") },
             installPackage = { stream ->
                 BiblePackageImporter.install(stream, QalDatabase.get(context).bibleDao())
             }
