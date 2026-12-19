@@ -64,7 +64,20 @@ object TrustedBibleSourceRegistry {
     const val AMH_1962_NT_SHA256 = "98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c"
     const val AMH_1962_NT_LICENSE = "https://ebible.org/amh/copyright.htm"
     const val AMH_1962_NT_COPYRIGHT = "The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!"
+    const val AMH_FULL_ID = "AMH_FULL_MAGNA"
+    const val AMH_FULL_COMMIT = "e873238679d26668280f8ddf2d62046f8bbb79c4"
+    const val AMH_FULL_REPOSITORY = "https://github.com/magna25/amharic-bible-json"
+    const val AMH_FULL_README = "https://github.com/magna25/amharic-bible-json/blob/e873238679d26668280f8ddf2d62046f8bbb79c4/README.md"
     fun validate(meta: JSONObject) {
+        if (meta.optString("id") == AMH_FULL_ID) {
+            require(meta.optString("languageCode") == "am") { "Full Amharic corpus language mismatch." }
+            require(meta.optString("sourceArchive").startsWith("$AMH_FULL_REPOSITORY/archive/$AMH_FULL_COMMIT")) { "Untrusted full Amharic source snapshot." }
+            require(meta.optString("licenseUrl") == AMH_FULL_README) { "Full Amharic source attribution is missing." }
+            require(meta.optString("scope") == "Complete Bible — 66 books") { "Full Amharic corpus scope mismatch." }
+            require(meta.optString("sourceArchiveSha256").matches(Regex("[a-fA-F0-9]{64}"))) { "Full Amharic source archive digest is missing." }
+            require(meta.optString("copyrightNotice").contains("free to use this data for any project")) { "Source permission statement is missing." }
+            return
+        }
         require(meta.optString("id") == AMH_1962_NT_ID) { "Source is not in the trusted Bible registry." }
         require(meta.optString("sourceArchive") == AMH_1962_NT_ARCHIVE) { "Archive URL is not trusted." }
         require(meta.optString("sourceArchiveSha256").equals(AMH_1962_NT_SHA256, true)) { "Missing or untrusted source archive SHA-256." }
