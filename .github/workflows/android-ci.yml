@@ -213,9 +213,27 @@ jobs:
           EMULATOR_LOG="$REPORT_DIR/emulator-startup.log"
           touch "$EMULATOR_LOG"
           adb start-server
-          echo "Android host acceleration diagnostics:"
+          echo "Android host acceleration diagnostics (before correction):"
+          echo "Runner identity:"
+          id
+          id -nG
+          echo "KVM group:"
+          getent group kvm || true
+          echo "KVM device:"
           ls -l /dev/kvm 2>&1 || true
-          emulator -accel-check 2>&1 || true
+          if [[ -c /dev/kvm ]]; then
+            if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+              echo "KVM device exists but runner lacks read/write access; attempting a user-scoped ACL correction."
+              command -v setfacl >/dev/null 2>&1 || { echo "FAIL: setfacl is unavailable; refusing a broad device-permission change"; exit 1; }
+              sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
+            fi
+            test -r /dev/kvm && test -w /dev/kvm || { echo "FAIL: runner still lacks read/write access to /dev/kvm"; ls -l /dev/kvm; getfacl /dev/kvm 2>&1 || true; exit 1; }
+            echo "PASS: runner has read/write access to the existing /dev/kvm device"
+          else
+            echo "FAIL: /dev/kvm is not present as a character device; no permission correction was attempted."
+            exit 1
+          fi
+          emulator -accel-check
           emulator -list-avds
           emulator -avd qal-ci-api35 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -accel auto -verbose > "$EMULATOR_LOG" 2>&1 &
           EMULATOR_PID=$!
