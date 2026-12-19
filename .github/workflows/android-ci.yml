@@ -176,8 +176,6 @@ jobs:
         run: sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
       - name: Create Android emulator AVD
         shell: bash
-        env:
-          ANDROID_AVD_HOME: /home/runner/.android/avd
         run: |
           set -Eeuo pipefail
           mkdir -p "$ANDROID_AVD_HOME"
