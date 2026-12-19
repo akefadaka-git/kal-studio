@@ -17,6 +17,32 @@ class ProtestantCanon66Test {
             bookOrder = order, chapter = 1, verseNumber = 1, text = "Text")
 
     @Test
+    fun trustedAmharicSourceRequiresExactArchiveDigestAndEditionMetadata() {
+        val meta = JSONObject().put("id", TrustedBibleSourceRegistry.AMH_1962_NT_ID)
+            .put("sourceArchive", TrustedBibleSourceRegistry.AMH_1962_NT_ARCHIVE)
+            .put("sourceArchiveSha256", TrustedBibleSourceRegistry.AMH_1962_NT_SHA256)
+            .put("licenseUrl", TrustedBibleSourceRegistry.AMH_1962_NT_LICENSE)
+            .put("languageCode", "am").put("publisher", "United Bible Societies")
+            .put("scope", "New Testament only").put("printedEdition", "1962 G.C.")
+            .put("digitalRevision", "2003").put("copyrightNotice", TrustedBibleSourceRegistry.AMH_1962_NT_COPYRIGHT)
+        TrustedBibleSourceRegistry.validate(meta)
+        meta.put("sourceArchiveSha256", "")
+        assertThrows(IllegalArgumentException::class.java) { TrustedBibleSourceRegistry.validate(meta) }
+    }
+
+    @Test
+    fun trustedAmharicSourceRejectsUnregisteredArchiveUrl() {
+        val meta = JSONObject().put("id", TrustedBibleSourceRegistry.AMH_1962_NT_ID)
+            .put("sourceArchive", "https://attacker.example/source.zip")
+            .put("sourceArchiveSha256", TrustedBibleSourceRegistry.AMH_1962_NT_SHA256)
+            .put("licenseUrl", TrustedBibleSourceRegistry.AMH_1962_NT_LICENSE)
+            .put("languageCode", "am").put("publisher", "United Bible Societies")
+            .put("scope", "New Testament only").put("printedEdition", "1962 G.C.")
+            .put("digitalRevision", "2003").put("copyrightNotice", TrustedBibleSourceRegistry.AMH_1962_NT_COPYRIGHT)
+        assertThrows(IllegalArgumentException::class.java) { TrustedBibleSourceRegistry.validate(meta) }
+    }
+
+    @Test
     fun exposesExactlyTheStandardProtestantBookOrder() {
         assertEquals(66, ProtestantCanon66.books.size)
         assertEquals((1..66).toList(), ProtestantCanon66.books.map { it.order })
