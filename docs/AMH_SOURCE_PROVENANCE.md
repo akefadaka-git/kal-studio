@@ -11,4 +11,8 @@
 
 This is a repository-maintained integrity/reproducibility pin derived from the observed source archive. It is not a publisher-signed checksum, does not establish chain of custody before the first observed download, and is not evidence of distribution permission. The importer treats the digest as provenance only. Package-supplied metadata is never accepted as proof of distribution rights; imported editions remain marked `NOT_INDEPENDENTLY_VERIFIED` until a trusted source and permission review is completed.
 
+## Runtime import enforcement
+
+The Android importer now fails closed against a compiled trusted-source registry. For `AMH_1962_NT`, it requires the exact source archive URL, pinned archive SHA-256, rights-statement URL, publisher, language, edition, New Testament-only scope, and complete copyright notice. Missing or substituted provenance fields are rejected before any database write. Other editions must be explicitly added to the registry with reviewed provenance; package-supplied metadata cannot enroll a source. This registry check is an integrity/provenance allowlist, not publisher authentication or a legal rights determination: `rightsVerified` remains false and `NOT_INDEPENDENTLY_VERIFIED` until separate permission review.
+
 The source's non-commercial terms require the complete copyright statement. Whether a voluntary-donation model remains compatible with those terms still requires written confirmation from the Bible Society of Ethiopia before release.
