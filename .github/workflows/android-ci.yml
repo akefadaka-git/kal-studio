@@ -122,6 +122,15 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+      - name: Configure Android AVD home
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "Configured ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+          test -d "$ANDROID_AVD_HOME"
       - name: Install Android SDK packages
         run: sdkmanager "platform-tools" "emulator" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
@@ -166,8 +175,23 @@ jobs:
       - name: Install Android emulator system image
         run: sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
       - name: Create Android emulator AVD
+        shell: bash
+        env:
+          ANDROID_AVD_HOME: /home/runner/.android/avd
         run: |
+          set -Eeuo pipefail
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "Creating AVD in ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
           echo "no" | avdmanager create avd --force --name qal-ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          AVD_INI="$ANDROID_AVD_HOME/qal-ci-api35.ini"
+          AVD_CONFIG="$ANDROID_AVD_HOME/qal-ci-api35.avd/config.ini"
+          test -s "$AVD_INI" || { echo "FAIL: missing AVD ini: $AVD_INI"; find "$HOME/.android" -maxdepth 4 -type f -print || true; exit 1; }
+          test -s "$AVD_CONFIG" || { echo "FAIL: missing AVD config: $AVD_CONFIG"; find "$HOME/.android" -maxdepth 4 -type f -print || true; exit 1; }
+          echo "PASS: AVD ini and config files exist"
+          ls -l "$AVD_INI" "$AVD_CONFIG"
+          emulator -list-avds | tee "$RUNNER_TEMP/avd-list.txt"
+          grep -Fxq "qal-ci-api35" "$RUNNER_TEMP/avd-list.txt" || { echo "FAIL: qal-ci-api35 missing from emulator -list-avds"; exit 1; }
+          echo "PASS: emulator -list-avds contains qal-ci-api35"
       - name: Run Android emulator backup/restore acceptance
         timeout-minutes: 45
         env:
@@ -176,6 +200,13 @@ jobs:
         run: |
           set -Eeuo pipefail
           export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "Launching with ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/qal-ci-api35.ini"
+          test -s "$ANDROID_AVD_HOME/qal-ci-api35.avd/config.ini"
+          avd_list="$(emulator -list-avds)"
+          printf '%s\n' "$avd_list"
+          grep -Fxq "qal-ci-api35" <<< "$avd_list" || { echo "FAIL: qal-ci-api35 is not discoverable at launch"; exit 1; }
           REPORT_DIR="app/build/outputs/androidTest-results/connected"
           mkdir -p "$REPORT_DIR" app/build/reports/androidTests/connected
           EMULATOR_LOG="$REPORT_DIR/emulator-startup.log"
