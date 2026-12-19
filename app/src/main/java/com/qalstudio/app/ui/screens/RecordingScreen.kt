@@ -61,6 +61,7 @@ fun RecordingScreen(english: Boolean, modifier: Modifier = Modifier) {
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) startRecording(context) { state = it } else {
+            RecordingService.currentState = RecordingState.FAILED
             state = RecordingState.FAILED
             detail = if (english) "Microphone permission was denied." else "የማይክሮፎን ፈቃድ ተከልክሏል።"
         }
@@ -129,6 +130,7 @@ private fun startRecording(context: Context, onState: (RecordingState) -> Unit) 
             Intent(context, RecordingService::class.java).setAction(RecordingService.ACTION_START)
         )
     } catch (error: Exception) {
+        RecordingService.currentState = RecordingState.FAILED
         onState(RecordingState.FAILED)
     }
 }
