@@ -182,6 +182,6 @@ class RecordingService : Service() {
 
         @Volatile
         var currentState: RecordingState = RecordingState.IDLE
-            private set
+            internal set
     }
 }
