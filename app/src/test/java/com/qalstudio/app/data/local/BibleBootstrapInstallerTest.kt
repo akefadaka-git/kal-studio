@@ -9,6 +9,12 @@ import java.io.IOException
 
 class BibleBootstrapInstallerTest {
     @Test
+    fun completionRequiresBothPreferenceMarkerAndDatabaseEdition() {
+        assertFalse(isBibleBootstrapComplete(preferenceMarker = true, databaseHasEdition = false))
+        assertFalse(isBibleBootstrapComplete(preferenceMarker = false, databaseHasEdition = true))
+        assertTrue(isBibleBootstrapComplete(preferenceMarker = true, databaseHasEdition = true))
+    }
+    @Test
     fun firstLaunchInstallsAndMarksCompleteOnlyAfterSuccess() {
         var installed = false
         var markCount = 0
