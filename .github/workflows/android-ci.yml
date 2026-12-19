@@ -239,10 +239,35 @@ jobs:
           EMULATOR_PID=$!
           cleanup() {
             set +e
-            adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$REPORT_DIR/emulator-logcat.txt" 2>&1
-            adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1
-            kill "$EMULATOR_PID" >/dev/null 2>&1
+            echo "Cleanup: capturing emulator logcat (20-second limit)..."
+            timeout 20s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$REPORT_DIR/emulator-logcat.txt" 2>&1
+            if [[ $? -eq 0 ]]; then
+              echo "PASS: emulator logcat captured"
+            else
+              echo "WARN: emulator logcat capture failed or timed out; continuing cleanup"
+            fi
+
+            echo "Cleanup: requesting emulator shutdown (15-second limit)..."
+            timeout 15s adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1
+            if [[ $? -eq 0 ]]; then
+              echo "PASS: emulator shutdown request completed"
+            else
+              echo "WARN: emulator shutdown request failed or timed out; sending SIGTERM"
+            fi
+
+            if kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              kill -TERM "$EMULATOR_PID" >/dev/null 2>&1
+              for _ in {1..10}; do
+                kill -0 "$EMULATOR_PID" 2>/dev/null || break
+                sleep 1
+              done
+              if kill -0 "$EMULATOR_PID" 2>/dev/null; then
+                echo "WARN: emulator process did not stop after SIGTERM; sending SIGKILL"
+                kill -KILL "$EMULATOR_PID" >/dev/null 2>&1
+              fi
+            fi
             wait "$EMULATOR_PID" >/dev/null 2>&1
+            echo "PASS: bounded emulator cleanup finished"
           }
           trap cleanup EXIT
           echo "Waiting for emulator ADB transport (maximum 10 minutes)..."
