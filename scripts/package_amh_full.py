@@ -1,0 +1,66 @@
+#!/usr/bin/env python3
+"""Build QAL's complete 66-book Amharic corpus from magna25/amharic-bible-json."""
+import argparse, hashlib, json
+from pathlib import Path
+
+SOURCE_REPO = "https://github.com/magna25/amharic-bible-json"
+SOURCE_COMMIT = "e873238679d26668280f8ddf2d62046f8bbb79c4"
+README_URL = SOURCE_REPO + "/blob/" + SOURCE_COMMIT + "/README.md"
+LICENSE_NOTE = ("The source repository README states: 'You are free to use this data for any project.' "
+                "The repository MIT license covers its software; it is not represented here as a separate "
+                "Bible-text license. QAL Studio is free and non-commercial.")
+def main():
+    ap=argparse.ArgumentParser()
+    ap.add_argument("--source-dir", required=True, type=Path)
+    ap.add_argument("--manifest", required=True, type=Path)
+    ap.add_argument("--output", required=True, type=Path)
+    ap.add_argument("--archive-sha256", required=True)
+    a=ap.parse_args()
+    manifest=json.loads(a.manifest.read_text(encoding="utf-8"))
+    books=manifest["books"]
+    files=sorted((a.source_dir/"individual_books").glob("*.json"))
+    if len(books)!=66 or len(files)!=66:
+        raise SystemExit(f"Expected 66 canonical books and 66 source files; got {len(books)} and {len(files)}")
+    verses=[]
+    for book, path in zip(books, files):
+        if int(path.name.split("_",1)[0]) != book["order"]:
+            raise SystemExit(f"Book order mismatch: {path.name} vs {book['order']}")
+        raw=json.loads(path.read_text(encoding="utf-8"))
+        if not raw.get("chapters"):
+            raise SystemExit(f"No chapters in {path.name}")
+        for chapter in raw["chapters"]:
+            ch=int(chapter["chapter"])
+            items=chapter["verses"]
+            if not items:
+                raise SystemExit(f"Empty chapter {book['code']} {ch}")
+            i=0
+            while i<len(items):
+                value=(items[i] or "").strip()
+                if not value:
+                    if i+1>=len(items) or not (items[i+1] or "").strip():
+                        raise SystemExit(f"Unresolvable merged verse at {book['code']} {ch}:{i+1}")
+                    verses.append({"bookCode":book["code"],"bookName":book["name"],"bookOrder":book["order"],
+                        "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":i+2,
+                        "text":items[i+1].strip()})
+                    i+=2
+                    continue
+                verses.append({"bookCode":book["code"],"bookName":book["name"],"bookOrder":book["order"],
+                    "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":None,"text":value})
+                i+=1
+    seen={(v["bookCode"],v["chapter"],v["verseNumber"]) for v in verses}
+    if len(seen)!=len(verses) or len(verses)<30000:
+        raise SystemExit(f"Corpus integrity check failed: {len(verses)} verse records")
+    if {v["bookCode"] for v in verses}!={b["code"] for b in books}:
+        raise SystemExit("Corpus does not cover all 66 canonical books")
+    root={"canon":{"id":"PROTESTANT_66","totalBooks":66},"translation":{
+        "id":"AMH_FULL_MAGNA","displayName":"አማርኛ መጽሐፍ ቅዱስ (ሙሉ 66 መጻሕፍት)",
+        "languageCode":"am","publisher":"WordProject / community compilation (magna25)",
+        "licenseName":"Author-stated free use for any project (see source README)",
+        "licenseUrl":README_URL,"sourceArchive":SOURCE_REPO+"/archive/"+SOURCE_COMMIT+".zip",
+        "sourceArchiveSha256":a.archive_sha256,"printedEdition":"","digitalRevision":"Source snapshot "+SOURCE_COMMIT,
+        "scope":"Complete Bible — 66 books","copyrightNotice":LICENSE_NOTE},"verses":verses}
+    a.output.parent.mkdir(parents=True,exist_ok=True)
+    a.output.write_text(json.dumps(root,ensure_ascii=False,separators=(",",":")),encoding="utf-8")
+    print(f"PASS: {len(books)} books, {sum(b['testament']=='OT' for b in books)} OT, "
+          f"{sum(b['testament']=='NT' for b in books)} NT, {len(verses)} verse records")
+if __name__=="__main__": main()
