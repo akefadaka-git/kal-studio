@@ -172,26 +172,60 @@ jobs:
         timeout-minutes: 45
         env:
           ANDROID_SERIAL: emulator-5554
+          ANDROID_I_WANT_MY_TCG: "yes"
         run: |
           set -Eeuo pipefail
-          mkdir -p app/build/outputs/androidTest-results/connected app/build/reports/androidTests/connected
+          REPORT_DIR="app/build/outputs/androidTest-results/connected"
+          mkdir -p "$REPORT_DIR" app/build/reports/androidTests/connected
+          EMULATOR_LOG="$REPORT_DIR/emulator-startup.log"
+          touch "$EMULATOR_LOG"
           adb start-server
-          emulator -avd qal-ci-api35 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -accel off > "$RUNNER_TEMP/qal-emulator.log" 2>&1 &
+          echo "Android host acceleration diagnostics:"
+          ls -l /dev/kvm 2>&1 || true
+          emulator -accel-check 2>&1 || true
+          emulator -list-avds
+          emulator -avd qal-ci-api35 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -accel auto -verbose > "$EMULATOR_LOG" 2>&1 &
           EMULATOR_PID=$!
           cleanup() {
             set +e
-            adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > app/build/outputs/androidTest-results/connected/emulator-logcat.txt 2>&1
+            adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$REPORT_DIR/emulator-logcat.txt" 2>&1
             adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1
             kill "$EMULATOR_PID" >/dev/null 2>&1
             wait "$EMULATOR_PID" >/dev/null 2>&1
-            cp "$RUNNER_TEMP/qal-emulator.log" app/build/outputs/androidTest-results/connected/emulator-startup.log
           }
           trap cleanup EXIT
-          echo "Waiting for emulator ADB transport..."
-          timeout 180 adb -s "$ANDROID_SERIAL" wait-for-device
-          deadline=$((SECONDS + 2400))
+          echo "Waiting for emulator ADB transport (maximum 10 minutes)..."
+          transport_ready=0
+          transport_deadline=$((SECONDS + 600))
+          while (( SECONDS < transport_deadline )); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "FAIL: emulator process exited before ADB transport became ready"
+              tail -n 160 "$EMULATOR_LOG" || true
+              exit 1
+            fi
+            if adb devices | grep -F "$ANDROID_SERIAL" | grep -q "device$"; then
+              transport_ready=1
+              break
+            fi
+            if (( SECONDS % 60 < 15 )); then
+              echo "ADB transport still starting; current devices:"
+              adb devices -l || true
+              tail -n 30 "$EMULATOR_LOG" || true
+              sleep 15
+            else
+              sleep 5
+            fi
+          done
+          if (( transport_ready != 1 )); then
+            echo "FAIL: emulator ADB transport did not become ready within 10 minutes"
+            adb devices -l || true
+            tail -n 240 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+          echo "PASS: emulator ADB transport is ready; waiting for Android boot..."
           booted=0
-          while (( SECONDS < deadline )); do
+          boot_deadline=$((SECONDS + 1800))
+          while (( SECONDS < boot_deadline )); do
             state="$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [[ "$state" == "1" ]]; then
               booted=1
@@ -200,11 +234,12 @@ jobs:
             sleep 5
           done
           if (( booted != 1 )); then
-            echo "FAIL: emulator did not complete boot within 40 minutes"
+            echo "FAIL: emulator ADB transport connected but Android did not complete boot within 30 minutes"
             adb devices -l || true
+            tail -n 240 "$EMULATOR_LOG" || true
             exit 1
           fi
-          echo "PASS: emulator boot completed; verifying package manager and input service"
+          echo "PASS: emulator boot completed; verifying package manager and Android API"
           adb -s "$ANDROID_SERIAL" shell pm path android
           adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk
           adb -s "$ANDROID_SERIAL" logcat -c
