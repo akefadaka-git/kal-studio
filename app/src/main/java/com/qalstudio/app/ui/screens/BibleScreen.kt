@@ -148,7 +148,8 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                 items(results, key = { it.id }) { verse ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Text("${verse.bookName} ${verse.chapter}:${verse.verseNumber}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                            val reference = if (verse.verseEndNumber != null) "${verse.verseNumber}-${verse.verseEndNumber}" else verse.verseNumber.toString()
+                            Text("${verse.bookName} ${verse.chapter}:$reference", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
                             Text(verse.text)
                         }
                     }
