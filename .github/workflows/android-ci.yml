@@ -95,7 +95,7 @@ jobs:
           import json
           from pathlib import Path
           p=Path("app/src/main/assets/bibles/amh_full_66.json")
-          assert p.is_file() and p.stat().st_size > 0, "Generated Amharic NT asset missing"
+          assert p.is_file() and p.stat().st_size > 0, "Generated complete Amharic Bible asset missing"
           data=json.loads(p.read_text(encoding="utf-8"))
           assert data["translation"]["id"] == "AMH_FULL_MAGNA"
           assert data["translation"]["scope"] == "Complete Bible — 66 books"
@@ -137,7 +137,7 @@ jobs:
           apks=list(Path("app/build/outputs/apk/debug").glob("*.apk"))
           assert apks, "Debug APK was not produced"
           with zipfile.ZipFile(apks[0]) as apk:
-              name="assets/bibles/amh_1962_nt.json"
+              name="assets/bibles/amh_full_66.json"
               assert name in apk.namelist(), f"{name} missing from APK"
               payload=json.loads(apk.read(name))
           assert payload["translation"]["id"] == "AMH_FULL_MAGNA"
