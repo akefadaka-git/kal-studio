@@ -29,6 +29,7 @@ def main():
         if not raw.get("chapters"):
             raise SystemExit(f"No chapters in {path.name}")
         chapter_numbers = []
+        book_verse_count = 0
         for chapter_index, chapter in enumerate(raw["chapters"], start=1):
             raw_chapter = str(chapter.get("chapter", "")).strip()
             try:
@@ -41,7 +42,6 @@ def main():
             if ch != chapter_index:
                 raise SystemExit(f"Non-contiguous chapter numbering in {path.name}: expected {chapter_index}, got {ch}")
             chapter_numbers.append(ch)
-            book_verse_count = 0
             items=chapter["verses"]
             if not items:
                 raise SystemExit(f"Empty chapter {book['code']} {ch}")
@@ -51,7 +51,7 @@ def main():
                 if value == "-":
                     value = ""
                 if not value:
-                    next_text = next((j for j in range(i + 1, len(items)) if (items[j] or "").strip()), None)
+                    next_text = next((j for j in range(i + 1, len(items)) if (items[j] or "").strip() and (items[j] or "").strip() != "-"), None)
                     if next_text is not None:
                         verses.append({"bookCode":book["code"],"bookName":book["name"],"bookOrder":book["order"],
                             "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":next_text+1,
