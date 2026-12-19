@@ -34,7 +34,9 @@ class BibleScreenDeviceAcceptanceTest {
             }
         }
 
-        composeRule.waitUntil(timeoutMillis = 30_000) {
+        // A first install parses and transactionally writes 7,369 verses on the API 35 emulator.
+        // Allow for the emulator's cold-start and database I/O variance without weakening assertions.
+        composeRule.waitUntil(timeoutMillis = 120_000) {
             runCatching {
                 composeRule.onNodeWithText("አዲስ ኪዳን — 1954 ዓ.ም.", substring = true)
                     .assertExists()
