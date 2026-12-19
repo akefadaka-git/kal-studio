@@ -28,6 +28,10 @@ def main():
         raw=json.loads(path.read_text(encoding="utf-8"))
         if not raw.get("chapters"):
             raise SystemExit(f"No chapters in {path.name}")
+        chapter_numbers = [int(chapter["chapter"]) for chapter in raw["chapters"]]
+        if chapter_numbers != list(range(1, len(chapter_numbers) + 1)):
+            raise SystemExit(f"Non-contiguous or duplicate chapter numbering in {path.name}: {chapter_numbers}")
+        book_verse_count = 0
         for chapter in raw["chapters"]:
             ch=int(chapter["chapter"])
             items=chapter["verses"]
@@ -43,15 +47,20 @@ def main():
                         "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":i+2,
                         "text":items[i+1].strip()})
                     i+=2
+                    book_verse_count += 1
                     continue
                 verses.append({"bookCode":book["code"],"bookName":book["name"],"bookOrder":book["order"],
                     "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":None,"text":value})
                 i+=1
+                book_verse_count += 1
+        print(f"VALIDATED {book['order']:02d}/66 {book['code']}: {len(chapter_numbers)} chapters, {book_verse_count} stored verse records")
     seen={(v["bookCode"],v["chapter"],v["verseNumber"]) for v in verses}
     if len(seen)!=len(verses) or len(verses)<30000:
         raise SystemExit(f"Corpus integrity check failed: {len(verses)} verse records")
     if {v["bookCode"] for v in verses}!={b["code"] for b in books}:
         raise SystemExit("Corpus does not cover all 66 canonical books")
+    if sum(b["testament"]=="OT" for b in books)!=39 or sum(b["testament"]=="NT" for b in books)!=27:
+        raise SystemExit("Canonical manifest must contain exactly 39 OT and 27 NT books")
     root={"canon":{"id":"PROTESTANT_66","totalBooks":66},"translation":{
         "id":"AMH_FULL_MAGNA","displayName":"አማርኛ መጽሐፍ ቅዱስ (ሙሉ 66 መጻሕፍት)",
         "languageCode":"am","publisher":"WordProject / community compilation (magna25)",
