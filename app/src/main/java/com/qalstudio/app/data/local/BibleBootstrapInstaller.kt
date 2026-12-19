@@ -1,9 +1,13 @@
 package com.qalstudio.app.data.local
 
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import java.io.FileNotFoundException
 import java.io.InputStream
 
 sealed interface BibleBootstrapResult {
+    data object Idle : BibleBootstrapResult
     data object AlreadyInstalled : BibleBootstrapResult
     data object Installing : BibleBootstrapResult
     data class Installed(val verseCount: Int) : BibleBootstrapResult
@@ -32,5 +36,29 @@ class BibleBootstrapInstaller(
             BibleBootstrapResult.Failed(error.message?.takeIf { it.isNotBlank() }
                 ?: "The bundled Bible package could not be installed. Please retry.")
         }
+    }
+}
+
+/** Application-wide bootstrap state shared by the launcher and Bible screen. */
+object BibleBootstrap {
+    private val mutableState = MutableStateFlow<BibleBootstrapResult>(BibleBootstrapResult.Idle)
+    val state = mutableState.asStateFlow()
+
+    fun install(context: Context) {
+        mutableState.value = BibleBootstrapResult.Installing
+        val preferences = context.getSharedPreferences("qal_bible_bootstrap", Context.MODE_PRIVATE)
+        val installer = BibleBootstrapInstaller(
+            isInstalled = { preferences.getBoolean("amh_1962_nt_installed", false) },
+            markInstalled = {
+                check(preferences.edit().putBoolean("amh_1962_nt_installed", true).commit()) {
+                    "Bible installation succeeded, but completion could not be saved."
+                }
+            },
+            openPackage = { context.assets.open("bibles/amh_1962_nt.json") },
+            installPackage = { stream ->
+                BiblePackageImporter.install(stream, QalDatabase.get(context).bibleDao())
+            }
+        )
+        mutableState.value = installer.installIfNeeded()
     }
 }
