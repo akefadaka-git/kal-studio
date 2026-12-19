@@ -1,3 +1,5 @@
+import org.gradle.api.tasks.testing.Test
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.compose.compiler)
@@ -23,14 +25,15 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
-    tasks.withType<Test>().configureEach {
-        systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
-    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
 }
 
 ksp {
