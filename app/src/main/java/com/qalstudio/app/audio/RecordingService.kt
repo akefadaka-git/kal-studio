@@ -42,9 +42,10 @@ class RecordingService : Service() {
 
     private fun begin() {
         if (recorder != null) return
-        createChannel()
-        startForeground(NOTIFICATION_ID, notification())
+        publishState(RecordingState.STARTING)
         try {
+            createChannel()
+            startForeground(NOTIFICATION_ID, notification())
             val directory = File(filesDir, "recordings").apply { mkdirs() }
             id = UUID.randomUUID().toString()
             startedAt = System.currentTimeMillis()
@@ -64,8 +65,13 @@ class RecordingService : Service() {
             instance.setOutputFile(output!!.absolutePath)
             instance.prepare()
             instance.start()
-        } catch (_: Exception) {
+            publishState(RecordingState.RECORDING)
+        } catch (error: Exception) {
             release()
+            output?.delete()
+            output = null
+            id = null
+            publishState(RecordingState.FAILED, error.message ?: error.javaClass.simpleName)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
         }
@@ -73,6 +79,7 @@ class RecordingService : Service() {
 
     private fun finishRecording() {
         val active = recorder ?: return
+        publishState(RecordingState.STOPPING)
         val duration = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
         try {
             active.stop()
@@ -82,16 +89,26 @@ class RecordingService : Service() {
             val recordingId = id
             if (file != null && recordingId != null && file.exists() && file.length() > 0L) {
                 scope.launch {
-                    val label = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(startedAt))
-                    QalDatabase.get(this@RecordingService).audioRecordingDao().insert(
-                        AudioRecordingEntity(recordingId, "Recording $label", file.absolutePath, duration, startedAt)
-                    )
-                    stopSelf()
+                    try {
+                        val label = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).format(Date(startedAt))
+                        QalDatabase.get(this@RecordingService).audioRecordingDao().insert(
+                            AudioRecordingEntity(recordingId, "Recording $label", file.absolutePath, duration, startedAt)
+                        )
+                        publishState(RecordingState.STOPPED)
+                    } catch (error: Exception) {
+                        publishState(RecordingState.FAILED, "Recording saved to device but library update failed: ${error.message}")
+                    } finally {
+                        stopSelf()
+                    }
                 }
-            } else stopSelf()
-        } catch (_: RuntimeException) {
+            } else {
+                publishState(RecordingState.FAILED, "The recording file is empty.")
+                stopSelf()
+            }
+        } catch (error: RuntimeException) {
             release()
             output?.delete()
+            publishState(RecordingState.FAILED, error.message ?: "Unable to finalize recording.")
             stopSelf()
         }
         stopForeground(STOP_FOREGROUND_REMOVE)
@@ -100,6 +117,16 @@ class RecordingService : Service() {
     private fun release() {
         try { recorder?.release() } catch (_: Exception) { }
         recorder = null
+    }
+
+    private fun publishState(state: RecordingState, detail: String? = null) {
+        currentState = state
+        sendBroadcast(
+            Intent(ACTION_STATUS)
+                .setPackage(packageName)
+                .putExtra(EXTRA_STATE, state.name)
+                .putExtra(EXTRA_DETAIL, detail)
+        )
     }
 
     private fun createChannel() {
@@ -130,9 +157,13 @@ class RecordingService : Service() {
                             AudioRecordingEntity(recordingId, "Recovered recording", file.absolutePath, duration, startedAt, "recovered")
                         )
                     }
+                    publishState(RecordingState.RECOVERED)
+                } else {
+                    publishState(RecordingState.FAILED, "Recording ended before a usable file was created.")
                 }
-            } catch (_: Exception) {
+            } catch (error: Exception) {
                 output?.delete()
+                publishState(RecordingState.FAILED, error.message ?: "Recording recovery failed.")
             }
             release()
         }
@@ -143,7 +174,14 @@ class RecordingService : Service() {
     companion object {
         const val ACTION_START = "com.qalstudio.app.audio.START"
         const val ACTION_STOP = "com.qalstudio.app.audio.STOP"
+        const val ACTION_STATUS = "com.qalstudio.app.audio.STATUS"
+        const val EXTRA_STATE = "recording_state"
+        const val EXTRA_DETAIL = "recording_detail"
         private const val CHANNEL_ID = "qal_recording"
         private const val NOTIFICATION_ID = 4102
+
+        @Volatile
+        var currentState: RecordingState = RecordingState.IDLE
+            private set
     }
 }
