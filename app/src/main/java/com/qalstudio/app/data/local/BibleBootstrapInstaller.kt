@@ -3,8 +3,12 @@ package com.qalstudio.app.data.local
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
 import java.io.FileNotFoundException
 import java.io.InputStream
+
+internal fun isBibleBootstrapComplete(preferenceMarker: Boolean, databaseHasEdition: Boolean): Boolean =
+    preferenceMarker && databaseHasEdition
 
 sealed interface BibleBootstrapResult {
     data object Idle : BibleBootstrapResult
@@ -48,7 +52,13 @@ object BibleBootstrap {
         mutableState.value = BibleBootstrapResult.Installing
         val preferences = context.getSharedPreferences("qal_bible_bootstrap", Context.MODE_PRIVATE)
         val installer = BibleBootstrapInstaller(
-            isInstalled = { preferences.getBoolean("amh_1962_nt_installed", false) },
+            isInstalled = {
+                val preferenceMarker = preferences.getBoolean("amh_1962_nt_installed", false)
+                val databaseHasEdition = runBlocking {
+                    QalDatabase.get(context).bibleDao().getTranslation(TrustedBibleSourceRegistry.AMH_1962_NT_ID) != null
+                }
+                isBibleBootstrapComplete(preferenceMarker, databaseHasEdition)
+            },
             markInstalled = {
                 check(preferences.edit().putBoolean("amh_1962_nt_installed", true).commit()) {
                     "Bible installation succeeded, but completion could not be saved."
