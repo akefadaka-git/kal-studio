@@ -41,13 +41,18 @@ def main():
             while i<len(items):
                 value=(items[i] or "").strip()
                 if not value:
-                    if i+1>=len(items) or not (items[i+1] or "").strip():
-                        raise SystemExit(f"Unresolvable merged verse at {book['code']} {ch}:{i+1}")
-                    verses.append({"bookCode":book["code"],"bookName":book["name"],"bookOrder":book["order"],
-                        "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":i+2,
-                        "text":items[i+1].strip()})
-                    i+=2
-                    book_verse_count += 1
+                    next_text = next((j for j in range(i + 1, len(items)) if (items[j] or "").strip()), None)
+                    if next_text is not None:
+                        verses.append({"bookCode":book["code"],"bookName":book["name"],"bookOrder":book["order"],
+                            "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":next_text+1,
+                            "text":items[next_text].strip()})
+                        book_verse_count += 1
+                        i = next_text + 1
+                        continue
+                    if not verses or verses[-1]["bookCode"] != book["code"] or verses[-1]["chapter"] != ch:
+                        raise SystemExit(f"Unresolvable leading/trailing merged verse at {book['code']} {ch}:{i+1}")
+                    verses[-1]["verseEndNumber"] = i + 1
+                    i += 1
                     continue
                 verses.append({"bookCode":book["code"],"bookName":book["name"],"bookOrder":book["order"],
                     "testament":book["testament"],"chapter":ch,"verseNumber":i+1,"verseEndNumber":None,"text":value})
