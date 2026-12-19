@@ -178,6 +178,9 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          command -v emulator
+          command -v avdmanager
           mkdir -p "$ANDROID_AVD_HOME"
           echo "Creating AVD in ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
           echo "no" | avdmanager create avd --force --name qal-ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
