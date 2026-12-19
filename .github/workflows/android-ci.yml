@@ -115,6 +115,14 @@ jobs:
           gradle-version: "9.5.0"
       - run: gradle --version
       - run: gradle --no-daemon assembleDebug
+      - name: Upload debug APK immediately after assembly
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
       - name: Verify Bible corpus is embedded in APK
         run: |
           python3 - <<'PY'
@@ -163,11 +171,3 @@ jobs:
               raise SystemExit("FAIL: JUnit reports contain failed tests or errors")
           print("PASS: :app:testDebugUnitTest executed a non-zero number of tests with no failures")
           PY
-      - name: Upload debug APK
-        if: success()
-        uses: actions/upload-artifact@v4
-        with:
-          name: qal-studio-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
