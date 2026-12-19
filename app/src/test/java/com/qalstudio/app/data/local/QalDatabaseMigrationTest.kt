@@ -1,0 +1,49 @@
+package com.qalstudio.app.data.local
+
+import android.content.Context
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
+import androidx.test.core.app.ApplicationProvider
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
+class QalDatabaseMigrationTest {
+    @Test
+    fun versionOneMigrationPreservesExistingBibleRowsAndAddsNullableRangeColumn() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context).name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(1) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE bible_translations (id TEXT NOT NULL PRIMARY KEY, displayName TEXT NOT NULL, languageCode TEXT NOT NULL, publisher TEXT NOT NULL, licenseName TEXT NOT NULL, licenseUrl TEXT NOT NULL, rightsVerified INTEGER NOT NULL, importedAt INTEGER NOT NULL)")
+                    db.execSQL("CREATE TABLE bible_verses (id INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, translationId TEXT NOT NULL, bookCode TEXT NOT NULL, bookName TEXT NOT NULL, bookOrder INTEGER NOT NULL, chapter INTEGER NOT NULL, verseNumber INTEGER NOT NULL, text TEXT NOT NULL)")
+                    db.execSQL("INSERT INTO bible_translations VALUES ('LEGACY', 'Legacy edition', 'am', 'Old publisher', 'Old license', 'https://old.example/license', 1, 123)")
+                    db.execSQL("INSERT INTO bible_verses (translationId, bookCode, bookName, bookOrder, chapter, verseNumber, text) VALUES ('LEGACY', 'MAT', 'Matthew', 40, 1, 1, 'Existing verse')")
+                }
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            }).build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        try {
+            val db = helper.writableDatabase
+            QalDatabase.MIGRATION_1_2.migrate(db)
+            QalDatabase.MIGRATION_2_3.migrate(db)
+            db.query("SELECT displayName, rightsVerified, rightsStatus FROM bible_translations WHERE id = 'LEGACY'").use { cursor ->
+                assertEquals(1, cursor.count); cursor.moveToFirst()
+                assertEquals("Legacy edition", cursor.getString(0))
+                assertFalse(cursor.getInt(1) == 1)
+                assertEquals("LEGACY_UNVERIFIED", cursor.getString(2))
+            }
+            db.query("SELECT verseNumber, verseEndNumber, text FROM bible_verses WHERE translationId = 'LEGACY'").use { cursor ->
+                assertEquals(1, cursor.count); cursor.moveToFirst()
+                assertEquals(1, cursor.getInt(0)); assertNull(if (cursor.isNull(1)) null else cursor.getString(1))
+                assertEquals("Existing verse", cursor.getString(2))
+            }
+        } finally { helper.close() }
+    }
+}
