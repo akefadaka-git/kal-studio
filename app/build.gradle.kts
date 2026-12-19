@@ -52,6 +52,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.json)
     testImplementation("androidx.test:core:1.6.1")
+    testImplementation("androidx.sqlite:sqlite-framework:2.6.2")
     testImplementation("org.robolectric:robolectric:4.14.1")
 
     debugImplementation(libs.androidx.compose.ui.tooling)
