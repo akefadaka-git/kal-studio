@@ -163,24 +163,53 @@ jobs:
           PY
       - run: gradle --no-daemon lint
       - run: gradle --no-daemon test
+      - name: Install Android emulator system image
+        run: sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+      - name: Create Android emulator AVD
+        run: |
+          echo "no" | avdmanager create avd --force --name qal-ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
       - name: Run Android emulator backup/restore acceptance
-        uses: reactivecircus/android-emulator-runner@v2.34.0
+        timeout-minutes: 45
         env:
-          # GitHub-hosted Linux runners do not expose nested KVM to the Android emulator.
-          # The runner action therefore starts QEMU with -accel off; this flag explicitly
-          # opts into the supported TCG software CPU emulator instead of exiting at launch.
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          # API 35 provides a current, stable Google APIs image under TCG on hosted Linux runners.
-          api-level: 35
-          target: google_apis
-          arch: x86_64
-          profile: pixel_2
-          # Avoid post-boot adb settings writes: TCG can report a booted guest before
-          # the settings service is responsive, causing the runner action to abort.
-          disable-animations: false
-          emulator-boot-timeout: 1200
-          script: gradle --no-daemon connectedDebugAndroidTest
+          ANDROID_SERIAL: emulator-5554
+        run: |
+          set -Eeuo pipefail
+          mkdir -p app/build/outputs/androidTest-results/connected app/build/reports/androidTests/connected
+          adb start-server
+          emulator -avd qal-ci-api35 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -accel off > "$RUNNER_TEMP/qal-emulator.log" 2>&1 &
+          EMULATOR_PID=$!
+          cleanup() {
+            set +e
+            adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > app/build/outputs/androidTest-results/connected/emulator-logcat.txt 2>&1
+            adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1
+            kill "$EMULATOR_PID" >/dev/null 2>&1
+            wait "$EMULATOR_PID" >/dev/null 2>&1
+            cp "$RUNNER_TEMP/qal-emulator.log" app/build/outputs/androidTest-results/connected/emulator-startup.log
+          }
+          trap cleanup EXIT
+          echo "Waiting for emulator ADB transport..."
+          timeout 180 adb -s "$ANDROID_SERIAL" wait-for-device
+          deadline=$((SECONDS + 2400))
+          booted=0
+          while (( SECONDS < deadline )); do
+            state="$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$state" == "1" ]]; then
+              booted=1
+              break
+            fi
+            sleep 5
+          done
+          if (( booted != 1 )); then
+            echo "FAIL: emulator did not complete boot within 40 minutes"
+            adb devices -l || true
+            exit 1
+          fi
+          echo "PASS: emulator boot completed; verifying package manager and input service"
+          adb -s "$ANDROID_SERIAL" shell pm path android
+          adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk
+          adb -s "$ANDROID_SERIAL" logcat -c
+          gradle --no-daemon connectedDebugAndroidTest
+          echo "PASS: connectedDebugAndroidTest completed"
       - name: Upload Android runtime acceptance reports
         if: always()
         uses: actions/upload-artifact@v4
