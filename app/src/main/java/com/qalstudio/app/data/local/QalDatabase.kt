@@ -112,6 +112,9 @@ interface BibleDao {
     @Query("SELECT * FROM bible_translations ORDER BY displayName")
     fun observeAvailableTranslations(): Flow<List<BibleTranslationEntity>>
 
+    @Query("SELECT * FROM bible_translations WHERE id = :translationId LIMIT 1")
+    suspend fun getTranslation(translationId: String): BibleTranslationEntity?
+
     @Query("SELECT * FROM bible_translations WHERE rightsVerified = 1 ORDER BY displayName")
     fun observeLicensedTranslations(): Flow<List<BibleTranslationEntity>>
 
