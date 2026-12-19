@@ -1,6 +1,9 @@
 package com.qalstudio.app.ui.screens
 
 import android.media.MediaPlayer
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -19,6 +22,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -32,8 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.qalstudio.app.data.backup.KalBackupArchive
 import com.qalstudio.app.data.local.AudioRecordingEntity
 import com.qalstudio.app.data.local.BibleBookmarkEntity
 import com.qalstudio.app.data.local.BibleHighlightEntity
@@ -42,6 +48,8 @@ import com.qalstudio.app.data.local.QalDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.io.File
+
+private enum class BackupPasswordPurpose { EXPORT, RESTORE }
 
 @Composable
 fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
@@ -59,6 +67,41 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
     var playingId by remember { mutableStateOf<String?>(null) }
     var deleteRecording by remember { mutableStateOf<AudioRecordingEntity?>(null) }
     var feedback by remember { mutableStateOf("") }
+    var restoreUri by remember { mutableStateOf<Uri?>(null) }
+    var passwordDialog by remember { mutableStateOf(false) }
+    var passwordPurpose by remember { mutableStateOf(BackupPasswordPurpose.EXPORT) }
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPassphrase by remember { mutableStateOf("") }
+    var pendingPassphrase by remember { mutableStateOf("") }
+    val backupArchive = remember(context, database) { KalBackupArchive(context, database) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri == null) pendingPassphrase = ""
+        if (uri != null) scope.launch {
+            runCatching {
+                val password = pendingPassphrase.toCharArray()
+                pendingPassphrase = ""
+                try {
+                    val stream = context.contentResolver.openOutputStream(uri)
+                        ?: error("Unable to open the selected backup destination.")
+                    stream.use { backupArchive.export(it, password) }
+                } finally { password.fill('\u0000') }
+            }.onSuccess { result ->
+                feedback = if (english) "Backup created: ${result.records} records and ${result.recordings} recordings."
+                    else "ምትኬ ተፈጥሯል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
+            }.onFailure { error ->
+                feedback = error.message ?: if (english) "Backup failed." else "ምትኬ አልተሳካም።"
+            }
+        }
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            restoreUri = uri
+            passwordPurpose = BackupPasswordPurpose.RESTORE
+            passphrase = ""
+            confirmPassphrase = ""
+            passwordDialog = true
+        }
+    }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -118,6 +161,14 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
             Icon(Icons.Default.LibraryBooks, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
             Spacer(Modifier.width(10.dp))
             Text(if (english) "Your library" else "የእኔ ቤተ መጻሕፍት", style = MaterialTheme.typography.headlineSmall)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { passwordPurpose = BackupPasswordPurpose.EXPORT; passphrase = ""; confirmPassphrase = ""; passwordDialog = true }) {
+                Text(if (english) "Back up" else "ምትኬ ፍጠር")
+            }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/octet-stream", "application/x-kalbackup")) }) {
+                Text(if (english) "Restore" else "ከምትኬ መልስ")
+            }
         }
         Text(
             if (english) "Your recordings and Scripture study material stay private on this device."
@@ -209,6 +260,104 @@ fun LibraryScreen(english: Boolean, modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+
+    if (passwordDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                passwordDialog = false
+                passphrase = ""
+                confirmPassphrase = ""
+                if (passwordPurpose == BackupPasswordPurpose.RESTORE) restoreUri = null
+            },
+            title = { Text(if (english) {
+                if (passwordPurpose == BackupPasswordPurpose.EXPORT) "Protect your backup" else "Unlock backup"
+            } else {
+                if (passwordPurpose == BackupPasswordPurpose.EXPORT) "ምትኬውን በይለፍ ቃል ጠብቅ" else "ምትኬውን ክፈት"
+            }) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (english) "Use at least 12 characters. This password is not stored by Kal Studio. If you lose it, the backup cannot be recovered."
+                        else "ቢያንስ 12 ቁምፊዎችን ይጠቀሙ። ይህ ይለፍ ቃል በቃል ስቱዲዮ አይቀመጥም። ከጠፋ ምትኬውን መመለስ አይቻልም።")
+                    OutlinedTextField(
+                        value = passphrase,
+                        onValueChange = { passphrase = it },
+                        label = { Text(if (english) "Backup password" else "የምትኬ ይለፍ ቃል") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation()
+                    )
+                    if (passwordPurpose == BackupPasswordPurpose.EXPORT) {
+                        OutlinedTextField(
+                            value = confirmPassphrase,
+                            onValueChange = { confirmPassphrase = it },
+                            label = { Text(if (english) "Confirm password" else "ይለፍ ቃሉን ያረጋግጡ") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation()
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (passphrase.length < KalBackupArchive.MIN_PASSPHRASE_LENGTH) {
+                        feedback = if (english) "Use at least 12 characters." else "ቢያንስ 12 ቁምፊዎችን ይጠቀሙ።"
+                    } else if (passwordPurpose == BackupPasswordPurpose.EXPORT && passphrase != confirmPassphrase) {
+                        feedback = if (english) "Passwords do not match." else "የይለፍ ቃሎቹ አይዛመዱም።"
+                    } else {
+                        pendingPassphrase = passphrase
+                        passwordDialog = false
+                        passphrase = ""
+                        confirmPassphrase = ""
+                        if (passwordPurpose == BackupPasswordPurpose.EXPORT) {
+                            exportLauncher.launch("kal-studio-backup.kalbackup")
+                        }
+                    }
+                }) { Text(if (english) "Continue" else "ቀጥል") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    passwordDialog = false
+                    passphrase = ""
+                    confirmPassphrase = ""
+                    if (passwordPurpose == BackupPasswordPurpose.RESTORE) restoreUri = null
+                }) { Text(if (english) "Cancel" else "ይቅር") }
+            }
+        )
+    }
+
+    val pendingRestore = restoreUri
+    if (pendingRestore != null && !passwordDialog && pendingPassphrase.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { restoreUri = null; pendingPassphrase = "" },
+            title = { Text(if (english) "Replace local data?" else "የአሁኑ ውሂብ ይተካ?") },
+            text = { Text(if (english)
+                "Restoring replaces sermons, Bible editions, study notes, bookmarks, highlights and recordings on this device."
+                else "ከምትኬ መመለስ በዚህ መሣሪያ ያሉ ስብከቶችን፣ የመጽሐፍ ቅዱስ እትሞችን፣ ማስታወሻዎችን፣ ዕልባቶችን፣ ማድመቂያዎችንና ቅጂዎችን ይተካል።") },
+            confirmButton = {
+                TextButton(onClick = {
+                    restoreUri = null
+                    scope.launch {
+                        runCatching {
+                            val password = pendingPassphrase.toCharArray()
+                            pendingPassphrase = ""
+                            try {
+                                val stream = context.contentResolver.openInputStream(pendingRestore)
+                                    ?: error("Unable to read the selected backup.")
+                                stream.use { backupArchive.restore(it, password) }
+                            } finally { password.fill('\u0000') }
+                        }.onSuccess { result ->
+                            feedback = if (english) "Restore complete: ${result.records} records and ${result.recordings} recordings."
+                                else "የምትኬ መመለስ ተጠናቋል፤ ${result.records} መዝገቦች፣ ${result.recordings} ቅጂዎች።"
+                        }.onFailure { error ->
+                            feedback = error.message ?: if (english) "Restore failed; existing data was not replaced." else "መመለስ አልተሳካም፤ ያለው ውሂብ አልተተካም።"
+                        }
+                    }
+                }) { Text(if (english) "Replace and restore" else "ተካና መልስ") }
+            },
+            dismissButton = {
+                TextButton(onClick = { restoreUri = null; pendingPassphrase = "" }) { Text(if (english) "Cancel" else "ይቅር") }
+            }
+        )
     }
 
     val pendingDelete = deleteRecording

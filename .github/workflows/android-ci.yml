@@ -122,8 +122,17 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: platform-tools
+      - name: Configure Android AVD home
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo "Configured ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+          test -d "$ANDROID_AVD_HOME"
       - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+        run: sdkmanager "platform-tools" "emulator" "platforms;android-36" "build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "9.5.0"
@@ -163,6 +172,165 @@ jobs:
           PY
       - run: gradle --no-daemon lint
       - run: gradle --no-daemon test
+      - name: Install Android emulator system image
+        run: sdkmanager "emulator" "system-images;android-35;google_apis;x86_64"
+      - name: Create Android emulator AVD
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
+          command -v emulator
+          command -v avdmanager
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "Creating AVD in ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+          echo "no" | avdmanager create avd --force --name qal-ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          AVD_INI="$ANDROID_AVD_HOME/qal-ci-api35.ini"
+          AVD_CONFIG="$ANDROID_AVD_HOME/qal-ci-api35.avd/config.ini"
+          test -s "$AVD_INI" || { echo "FAIL: missing AVD ini: $AVD_INI"; find "$HOME/.android" -maxdepth 4 -type f -print || true; exit 1; }
+          test -s "$AVD_CONFIG" || { echo "FAIL: missing AVD config: $AVD_CONFIG"; find "$HOME/.android" -maxdepth 4 -type f -print || true; exit 1; }
+          echo "PASS: AVD ini and config files exist"
+          ls -l "$AVD_INI" "$AVD_CONFIG"
+          emulator -list-avds | tee "$RUNNER_TEMP/avd-list.txt"
+          grep -Fxq "qal-ci-api35" "$RUNNER_TEMP/avd-list.txt" || { echo "FAIL: qal-ci-api35 missing from emulator -list-avds"; exit 1; }
+          echo "PASS: emulator -list-avds contains qal-ci-api35"
+      - name: Run Android emulator backup/restore acceptance
+        timeout-minutes: 45
+        env:
+          ANDROID_SERIAL: emulator-5554
+          ANDROID_I_WANT_MY_TCG: "yes"
+        run: |
+          set -Eeuo pipefail
+          export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          echo "Launching with ANDROID_AVD_HOME=$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/qal-ci-api35.ini"
+          test -s "$ANDROID_AVD_HOME/qal-ci-api35.avd/config.ini"
+          avd_list="$(emulator -list-avds)"
+          printf '%s\n' "$avd_list"
+          grep -Fxq "qal-ci-api35" <<< "$avd_list" || { echo "FAIL: qal-ci-api35 is not discoverable at launch"; exit 1; }
+          REPORT_DIR="app/build/outputs/androidTest-results/connected"
+          mkdir -p "$REPORT_DIR" app/build/reports/androidTests/connected
+          EMULATOR_LOG="$REPORT_DIR/emulator-startup.log"
+          touch "$EMULATOR_LOG"
+          adb start-server
+          echo "Android host acceleration diagnostics (before correction):"
+          echo "Runner identity:"
+          id
+          id -nG
+          echo "KVM group:"
+          getent group kvm || true
+          echo "KVM device:"
+          ls -l /dev/kvm 2>&1 || true
+          if [[ -c /dev/kvm ]]; then
+            if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+              echo "KVM device exists but runner lacks read/write access; attempting a user-scoped ACL correction."
+              command -v setfacl >/dev/null 2>&1 || { echo "FAIL: setfacl is unavailable; refusing a broad device-permission change"; exit 1; }
+              sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm
+            fi
+            test -r /dev/kvm && test -w /dev/kvm || { echo "FAIL: runner still lacks read/write access to /dev/kvm"; ls -l /dev/kvm; getfacl /dev/kvm 2>&1 || true; exit 1; }
+            echo "PASS: runner has read/write access to the existing /dev/kvm device"
+          else
+            echo "FAIL: /dev/kvm is not present as a character device; no permission correction was attempted."
+            exit 1
+          fi
+          emulator -accel-check
+          emulator -list-avds
+          emulator -avd qal-ci-api35 -port 5554 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -no-snapshot-save -wipe-data -accel auto -verbose > "$EMULATOR_LOG" 2>&1 &
+          EMULATOR_PID=$!
+          cleanup() {
+            set +e
+            echo "Cleanup: capturing emulator logcat (20-second limit)..."
+            timeout 20s adb -s "$ANDROID_SERIAL" logcat -d -v threadtime > "$REPORT_DIR/emulator-logcat.txt" 2>&1
+            if [[ $? -eq 0 ]]; then
+              echo "PASS: emulator logcat captured"
+            else
+              echo "WARN: emulator logcat capture failed or timed out; continuing cleanup"
+            fi
+
+            echo "Cleanup: requesting emulator shutdown (15-second limit)..."
+            timeout 15s adb -s "$ANDROID_SERIAL" emu kill >/dev/null 2>&1
+            if [[ $? -eq 0 ]]; then
+              echo "PASS: emulator shutdown request completed"
+            else
+              echo "WARN: emulator shutdown request failed or timed out; sending SIGTERM"
+            fi
+
+            if kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              kill -TERM "$EMULATOR_PID" >/dev/null 2>&1
+              for _ in {1..10}; do
+                kill -0 "$EMULATOR_PID" 2>/dev/null || break
+                sleep 1
+              done
+              if kill -0 "$EMULATOR_PID" 2>/dev/null; then
+                echo "WARN: emulator process did not stop after SIGTERM; sending SIGKILL"
+                kill -KILL "$EMULATOR_PID" >/dev/null 2>&1
+              fi
+            fi
+            wait "$EMULATOR_PID" >/dev/null 2>&1
+            echo "PASS: bounded emulator cleanup finished"
+          }
+          trap cleanup EXIT
+          echo "Waiting for emulator ADB transport (maximum 10 minutes)..."
+          transport_ready=0
+          transport_deadline=$((SECONDS + 600))
+          while (( SECONDS < transport_deadline )); do
+            if ! kill -0 "$EMULATOR_PID" 2>/dev/null; then
+              echo "FAIL: emulator process exited before ADB transport became ready"
+              tail -n 160 "$EMULATOR_LOG" || true
+              exit 1
+            fi
+            if adb devices | grep -F "$ANDROID_SERIAL" | grep -q "device$"; then
+              transport_ready=1
+              break
+            fi
+            if (( SECONDS % 60 < 15 )); then
+              echo "ADB transport still starting; current devices:"
+              adb devices -l || true
+              tail -n 30 "$EMULATOR_LOG" || true
+              sleep 15
+            else
+              sleep 5
+            fi
+          done
+          if (( transport_ready != 1 )); then
+            echo "FAIL: emulator ADB transport did not become ready within 10 minutes"
+            adb devices -l || true
+            tail -n 240 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+          echo "PASS: emulator ADB transport is ready; waiting for Android boot..."
+          booted=0
+          boot_deadline=$((SECONDS + 1800))
+          while (( SECONDS < boot_deadline )); do
+            state="$(adb -s "$ANDROID_SERIAL" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [[ "$state" == "1" ]]; then
+              booted=1
+              break
+            fi
+            sleep 5
+          done
+          if (( booted != 1 )); then
+            echo "FAIL: emulator ADB transport connected but Android did not complete boot within 30 minutes"
+            adb devices -l || true
+            tail -n 240 "$EMULATOR_LOG" || true
+            exit 1
+          fi
+          echo "PASS: emulator boot completed; verifying package manager and Android API"
+          adb -s "$ANDROID_SERIAL" shell pm path android
+          adb -s "$ANDROID_SERIAL" shell getprop ro.build.version.sdk
+          adb -s "$ANDROID_SERIAL" logcat -c
+          gradle --no-daemon connectedDebugAndroidTest
+          echo "PASS: connectedDebugAndroidTest completed"
+      - name: Upload Android runtime acceptance reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-android-device-acceptance
+          path: |
+            app/build/outputs/androidTest-results/connected/
+            app/build/reports/androidTests/connected/
+          if-no-files-found: warn
+          retention-days: 14
       - name: Upload JUnit unit-test reports
         if: always()
         uses: actions/upload-artifact@v4

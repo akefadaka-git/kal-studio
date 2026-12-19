@@ -331,6 +331,7 @@ abstract class QalDatabase : RoomDatabase() {
     abstract fun audioRecordingDao(): AudioRecordingDao
     abstract fun bibleDao(): BibleDao
     abstract fun bibleStudyDao(): BibleStudyDao
+    abstract fun backupDao(): BackupDao
 
     companion object {
         @Volatile private var instance: QalDatabase? = null
@@ -341,6 +342,14 @@ abstract class QalDatabase : RoomDatabase() {
                 QalDatabase::class.java,
                 "qal-studio.db"
             ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+        }
+
+        /** Closes the cached application database so instrumentation can create a truly fresh file. */
+        internal fun resetForTests() {
+            synchronized(this) {
+                instance?.close()
+                instance = null
+            }
         }
 
         private val MIGRATION_1_2 = object : Migration(1, 2) {

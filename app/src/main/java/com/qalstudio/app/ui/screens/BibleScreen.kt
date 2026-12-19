@@ -6,10 +6,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material3.Button
@@ -135,11 +135,11 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
         } else results = emptyList()
     }
 
-    Column(modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         androidx.compose.material3.Icon(Icons.Default.Book, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
         Text(if (english) "Bible library" else "የመጽሐፍ ቅዱስ ቤተ መጻሕፍት", style = MaterialTheme.typography.headlineSmall)
         Button(onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) }) {
-            Text(if (english) "Import Bible package" else "የመጽሐፍ ቅዱስ ጥቅል ጫን")
+            Text(if (translations.isEmpty()) { if (english) "Import Bible package" else "የመጽሐፍ ቅዱስ ጥቅል ጫን" } else { if (english) "Import another translation" else "ሌላ ትርጉም ጫን" })
         }
         if (translations.isEmpty()) {
             Card {
@@ -205,8 +205,8 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
                 label = { Text(if (english) "Search Scripture" else "መጽሐፍ ቅዱስ ፈልግ") },
                 singleLine = true
             )
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(results, key = { it.id }) { verse ->
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                results.forEach { verse ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("${verse.bookName} ${verse.chapter}:${verse.verseNumber}" + if (verse.verseEndNumber > verse.verseNumber) "–${verse.verseEndNumber}" else "", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
