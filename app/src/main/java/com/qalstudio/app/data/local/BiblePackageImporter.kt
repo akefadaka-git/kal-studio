@@ -33,13 +33,21 @@ object ProtestantCanon66 {
             require(verse.bookName == canonical.name && verse.bookOrder == canonical.order) {
                 "Book identity/order mismatch for ${verse.bookCode}; expected ${canonical.name} at ${canonical.order}."
             }
-            val testament = jsonVerses.getJSONObject(index).optString("testament")
+            val jsonVerse = jsonVerses.getJSONObject(index)
+            val testament = jsonVerse.optString("testament")
+            val jsonEnd = if (jsonVerse.has("verseEndNumber") && !jsonVerse.isNull("verseEndNumber")) jsonVerse.getInt("verseEndNumber") else null
+            require(jsonEnd == verse.verseEndNumber) { "Verse range mismatch for ${verse.bookCode} ${verse.chapter}:${verse.verseNumber}." }
             require(testament == canonical.testament) {
                 "Testament mismatch for ${verse.bookCode}; expected ${canonical.testament}."
             }
         }
-        require(verses.map { it.bookCode to it.chapter to it.verseNumber }.distinct().size == verses.size) {
-            "Package contains duplicate verse references."
+        require(verses.all { it.verseEndNumber == null || it.verseEndNumber > it.verseNumber }) { "Package contains an invalid verse range." }
+        verses.groupBy { it.bookCode to it.chapter }.values.forEach { chapterVerses ->
+            var previousEnd = 0
+            chapterVerses.sortedBy { it.verseNumber }.forEach { verse ->
+                require(verse.verseNumber > previousEnd) { "Package contains overlapping verse ranges." }
+                previousEnd = verse.verseEndNumber ?: verse.verseNumber
+            }
         }
         val declaredScope = root.optJSONObject("translation")?.optString("scope").orEmpty()
         if (declaredScope == "New Testament only") {
@@ -50,10 +58,28 @@ object ProtestantCanon66 {
     }
 }
 
+object TrustedBibleSourceRegistry {
+    const val AMH_1962_NT_ID = "AMH_1962_NT"
+    const val AMH_1962_NT_ARCHIVE = "https://ebible.org/Scriptures/amh_usfm.zip"
+    const val AMH_1962_NT_SHA256 = "98a18377d4a3ba2d7ef082a9d31f3fc03d0480574e6053c44b948f31dd6dd77c"
+    const val AMH_1962_NT_LICENSE = "https://ebible.org/amh/copyright.htm"
+    const val AMH_1962_NT_COPYRIGHT = "The New Testament in the Amharic language of Ethiopia. copyright © 1962, 2003 United Bible Societies. Language: አማርኛ (Amharic). Amharic NT. Revised Amharic Bible in XML (2003). Printed version by United Bible Societies (C)1962. E-Text in transliterated ASCII format by Lapsley/Brooks Foundation 1994. Unicode UTF-8 transformation and XML-tagging by Dirk Röckmann 2003 (www.nt-text.net). With kind permission of the Bible Society of Ethiopia. Every non-commercial work using this data in any form must fully include this copyright statement!"
+    fun validate(meta: JSONObject) {
+        require(meta.optString("id") == AMH_1962_NT_ID) { "Source is not in the trusted Bible registry." }
+        require(meta.optString("sourceArchive") == AMH_1962_NT_ARCHIVE) { "Archive URL is not trusted." }
+        require(meta.optString("sourceArchiveSha256").equals(AMH_1962_NT_SHA256, true)) { "Missing or untrusted source archive SHA-256." }
+        require(meta.optString("licenseUrl") == AMH_1962_NT_LICENSE) { "Rights URL is not trusted." }
+        require(meta.optString("languageCode") == "am" && meta.optString("publisher") == "United Bible Societies") { "Publisher/language provenance mismatch." }
+        require(meta.optString("scope") == "New Testament only" && meta.optString("printedEdition") == "1962 G.C." && meta.optString("digitalRevision") == "2003") { "Edition/scope provenance mismatch." }
+        require(meta.optString("copyrightNotice") == AMH_1962_NT_COPYRIGHT) { "Copyright notice does not match trusted registry." }
+    }
+}
+
 object BiblePackageImporter {
     fun install(input: InputStream, dao: BibleDao): Int {
         val root = JSONObject(input.bufferedReader(Charsets.UTF_8).use { it.readText() })
         val meta = root.getJSONObject("translation")
+        TrustedBibleSourceRegistry.validate(meta)
         val jsonVerses = root.getJSONArray("verses")
         require(jsonVerses.length() > 0) { "The Bible package contains no verses." }
         val verses = (0 until jsonVerses.length()).map { index ->
@@ -65,6 +91,7 @@ object BiblePackageImporter {
                 bookOrder = v.getInt("bookOrder"),
                 chapter = v.getInt("chapter"),
                 verseNumber = v.getInt("verseNumber"),
+                verseEndNumber = if (v.has("verseEndNumber") && !v.isNull("verseEndNumber")) v.getInt("verseEndNumber") else null,
                 text = v.getString("text")
             )
         }
