@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.qalstudio.app.data.local.QalDatabase
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
