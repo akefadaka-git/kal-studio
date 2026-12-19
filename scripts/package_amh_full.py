@@ -28,18 +28,28 @@ def main():
         raw=json.loads(path.read_text(encoding="utf-8"))
         if not raw.get("chapters"):
             raise SystemExit(f"No chapters in {path.name}")
-        chapter_numbers = [int(chapter["chapter"]) for chapter in raw["chapters"]]
-        if chapter_numbers != list(range(1, len(chapter_numbers) + 1)):
-            raise SystemExit(f"Non-contiguous or duplicate chapter numbering in {path.name}: {chapter_numbers}")
-        book_verse_count = 0
-        for chapter in raw["chapters"]:
-            ch=int(chapter["chapter"])
+        chapter_numbers = []
+        for chapter_index, chapter in enumerate(raw["chapters"], start=1):
+            raw_chapter = str(chapter.get("chapter", "")).strip()
+            try:
+                ch = int(raw_chapter)
+            except ValueError:
+                # The upstream Matthew JSON has one malformed chapter label ("ማን")
+                # at position 5; preserve canonical sequence position and log it.
+                ch = chapter_index
+                print(f"WARNING: {path.name} chapter label {raw_chapter!r} normalized to sequence {ch}")
+            if ch != chapter_index:
+                raise SystemExit(f"Non-contiguous chapter numbering in {path.name}: expected {chapter_index}, got {ch}")
+            chapter_numbers.append(ch)
+            book_verse_count = 0
             items=chapter["verses"]
             if not items:
                 raise SystemExit(f"Empty chapter {book['code']} {ch}")
             i=0
             while i<len(items):
                 value=(items[i] or "").strip()
+                if value == "-":
+                    value = ""
                 if not value:
                     next_text = next((j for j in range(i + 1, len(items)) if (items[j] or "").strip()), None)
                     if next_text is not None:
