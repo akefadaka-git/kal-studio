@@ -46,6 +46,18 @@ class BibleDaoTransactionTest {
         )
 
     @Test
+    fun verseBridgeRangePersistsAndReadsBackAsOneReference() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(translation("AMH"), listOf(verse("AMH", 1).copy(verseEndNumber = 2)))
+            val stored = dao.getVersesForTranslation("AMH").single()
+            assertEquals(1, stored.verseNumber)
+            assertEquals(2, stored.verseEndNumber)
+        } finally { db.close() }
+    }
+
+    @Test
     fun shorterReimportRemovesStaleVerses() = runBlocking {
         val db = database()
         try {
