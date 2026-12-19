@@ -104,6 +104,9 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
             val count = (bootstrap as BibleBootstrapResult.Installed).verseCount
             Text(if (english) "Bundled Bible installed: $count verses." else "የተካተተው መጽሐፍ ቅዱስ ተጭኗል፦ $count ጥቅሶች።", color = MaterialTheme.colorScheme.primary)
         }
+        if (bootstrap is BibleBootstrapResult.AlreadyInstalled) {
+            Text(if (english) "Bundled Amharic New Testament is already installed." else "የተካተተው የአማርኛ አዲስ ኪዳን ቀድሞ ተጭኗል።", color = MaterialTheme.colorScheme.primary)
+        }
         if (bootstrap is BibleBootstrapResult.Failed) {
             Card {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
