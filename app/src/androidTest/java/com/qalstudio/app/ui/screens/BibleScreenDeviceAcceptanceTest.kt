@@ -34,7 +34,7 @@ class BibleScreenDeviceAcceptanceTest {
 
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onNodeWithText("አዲስ ኪዳን — 1954 ዓ.ም.", substring = true)
-                .fetchSemanticsNodes().isNotEmpty()
+                .fetchSemanticsNodes(atLeastOneRootRequired = false).isNotEmpty()
         }
 
         composeRule.onNodeWithText("አዲስ ኪዳን — 1954 ዓ.ም.", substring = true)
