@@ -144,7 +144,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 Card(Modifier.fillMaxWidth().clickable {
                     draftId = draft.id; title = draft.title; passage = draft.passage; outline = draft.outline
                     selectedTemplate = Regex("Template: ([^\\n]+)").find(draft.outline)?.groupValues?.get(1)
-                        ?.takeIf { it == "Blank" || sermonTemplates.any(t -> t.id == it) } ?: "blank"
+                        ?.takeIf { it == "Blank" || sermonTemplates.any { t -> t.id == it } } ?: "blank"
                     status = ""
                 }) {
                     Column(Modifier.padding(12.dp)) {
