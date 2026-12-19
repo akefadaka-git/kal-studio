@@ -21,6 +21,7 @@ class BibleScreenDeviceAcceptanceTest {
     @Before
     fun startWithFreshLocalDatabase() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        QalDatabase.resetForTests()
         context.deleteDatabase("qal-studio.db")
     }
 
