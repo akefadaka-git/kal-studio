@@ -54,7 +54,9 @@ private enum class BiblePage { READER, MODULES, NAVIGATOR, SEARCH, EDITIONS, SET
 fun BibleScreen(
     english: Boolean,
     modifier: Modifier = Modifier,
-    onExit: () -> Unit = {}
+    onExit: () -> Unit = {},
+    onToggleLanguage: () -> Unit = {},
+    onToggleTheme: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val dao = remember { QalDatabase.get(context).bibleDao() }
@@ -453,6 +455,18 @@ fun BibleScreen(
                     Text(if (english) "Line spacing" else "የመስመር ክፍተት")
                     Text(String.format(java.util.Locale.ROOT, "%.2f×", lineScale), style = MaterialTheme.typography.labelMedium)
                     Slider(value = lineScale, onValueChange = { lineScale = it }, valueRange = 1.2f..2.0f)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (english) "Interface language" else "የመተግበሪያ ቋንቋ", modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = onToggleLanguage) {
+                            Text(if (english) "አማርኛ" else "English")
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(if (english) "Appearance" else "የገጽታ ቅንብር", modifier = Modifier.weight(1f))
+                        OutlinedButton(onClick = onToggleTheme) {
+                            Text(if (english) "Toggle theme" else "ገጽታ ቀይር")
+                        }
+                    }
                     Text(if (english) "Preview" else "ቅድመ እይታ", style = MaterialTheme.typography.titleMedium)
                     Card(Modifier.fillMaxWidth()) {
                         Text(
