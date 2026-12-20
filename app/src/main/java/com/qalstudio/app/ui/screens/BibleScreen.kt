@@ -7,20 +7,15 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.qalstudio.app.data.local.BibleBookSummary
 import com.qalstudio.app.data.local.BibleBootstrap
 import com.qalstudio.app.data.local.BibleBootstrapResult
@@ -49,292 +44,453 @@ private val amharicBookNames = mapOf(
  "JAS" to "ያዕቆብ","1PE" to "1 ጴጥሮስ","2PE" to "2 ጴጥሮስ","1JN" to "1 ዮሐንስ",
  "2JN" to "2 ዮሐንስ","3JN" to "3 ዮሐንስ","JUD" to "ይሁዳ","REV" to "ራእይ"
 )
+
 private fun bookTitle(book: BibleBookSummary, english: Boolean) =
- if (english) book.bookName else amharicBookNames[book.bookCode] ?: book.bookName
+    if (english) book.bookName else amharicBookNames[book.bookCode] ?: book.bookName
+
+private enum class BiblePage { READER, MODULES, NAVIGATOR, SEARCH, EDITIONS, SETTINGS }
 
 @Composable
-fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
- val context = LocalContext.current
- val dao = remember { QalDatabase.get(context).bibleDao() }
- val translations by dao.observeAvailableTranslations().collectAsState(initial = emptyList())
- val bootstrap by BibleBootstrap.state.collectAsState()
- val scope = rememberCoroutineScope()
- var translationId by remember { mutableStateOf<String?>(null) }
- var books by remember { mutableStateOf<List<BibleBookSummary>>(emptyList()) }
- var chapters by remember { mutableStateOf<List<Int>>(emptyList()) }
- var verses by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
- var results by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
- var bookCode by remember { mutableStateOf<String?>(null) }
- var chapter by remember { mutableIntStateOf(1) }
- var verseTarget by remember { mutableStateOf<Int?>(null) }
- var pendingVerse by remember { mutableStateOf<Int?>(null) }
- var navigator by remember { mutableStateOf(false) }
- var searchOpen by remember { mutableStateOf(false) }
- var query by remember { mutableStateOf("") }
- var overflowOpen by remember { mutableStateOf(false) }
- var editionOpen by remember { mutableStateOf(false) }
- var chapterOpen by remember { mutableStateOf(false) }
- var verseOpen by remember { mutableStateOf(false) }
- var status by remember { mutableStateOf("") }
- val listState = rememberLazyListState()
+fun BibleScreen(
+    english: Boolean,
+    modifier: Modifier = Modifier,
+    onExit: () -> Unit = {}
+) {
+    val context = LocalContext.current
+    val dao = remember { QalDatabase.get(context).bibleDao() }
+    val translations by dao.observeAvailableTranslations().collectAsState(initial = emptyList())
+    val bootstrap by BibleBootstrap.state.collectAsState()
+    val scope = rememberCoroutineScope()
 
- val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-  if (uri != null) scope.launch {
-   status = if (english) "Installing translation…" else "ትርጉሙ በመጫን ላይ ነው…"
-   val result = runCatching {
-    withContext(Dispatchers.IO) {
-     context.contentResolver.openInputStream(uri)?.use { BiblePackageImporter.install(it, dao) }
-      ?: error("Unable to open Bible package")
-    }
-   }
-   status = result.fold(
-    { n -> if (english) "Installed " + n + " verse records." else n.toString() + " ጥቅሶች ተጭነዋል።" },
-    { e -> if (english) "Import failed: " + e.message else "መጫን አልተሳካም፦ " + e.message }
-   )
-  }
- }
- LaunchedEffect(translations) {
-  if (translationId == null || translations.none { it.id == translationId })
-   translationId = translations.firstOrNull { it.id == TrustedBibleSourceRegistry.AMH_FULL_ID }?.id
-    ?: translations.firstOrNull()?.id
- }
- LaunchedEffect(translationId) {
-  val id = translationId
-  books = if (id == null) emptyList() else withContext(Dispatchers.IO) { dao.getBookSummaries(id) }
-  if (books.none { it.bookCode == bookCode }) bookCode = books.firstOrNull()?.bookCode
- }
- LaunchedEffect(translationId, bookCode) {
-  val id = translationId; val code = bookCode
-  chapters = if (id == null || code == null) emptyList() else withContext(Dispatchers.IO) {
-   dao.getChaptersForBook(id, code).map { it.chapter }
-  }
-  if (chapter !in chapters) chapter = chapters.firstOrNull() ?: 1
-  verseTarget = null
- }
- LaunchedEffect(translationId, bookCode, chapter) {
-  val id = translationId; val code = bookCode
-  verses = if (id == null || code == null) emptyList() else withContext(Dispatchers.IO) {
-   dao.getChapterVerses(id, code, chapter)
-  }
-  verseTarget = pendingVerse?.takeIf { target -> verses.any { it.verseNumber == target } }
-  pendingVerse = null
- }
- LaunchedEffect(query, translationId) {
-  val id = translationId; val term = query.trim()
-  if (id != null && term.isNotEmpty()) {
-   delay(250)
-   val match = "\"" + term.replace("\"", "").replace("*", "") + "\""
-   results = runCatching { withContext(Dispatchers.IO) { dao.searchVerses(match, id) } }.getOrDefault(emptyList())
-  } else results = emptyList()
- }
- LaunchedEffect(verseTarget, verses) {
-  val target = verseTarget ?: return@LaunchedEffect
-  val i = verses.indexOfFirst { it.verseNumber == target }
-  if (i >= 0) listState.animateScrollToItem(i + 1)
- }
+    var pageName by rememberSaveable { mutableStateOf(BiblePage.READER.name) }
+    val page = runCatching { BiblePage.valueOf(pageName) }.getOrDefault(BiblePage.READER)
+    var translationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var books by remember { mutableStateOf<List<BibleBookSummary>>(emptyList()) }
+    var chapters by remember { mutableStateOf<List<Int>>(emptyList()) }
+    var verses by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
+    var results by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
+    var bookCode by rememberSaveable { mutableStateOf<String?>(null) }
+    var chapter by rememberSaveable { mutableIntStateOf(1) }
+    var verseTarget by rememberSaveable { mutableStateOf<Int?>(null) }
+    var pendingVerse by rememberSaveable { mutableStateOf<Int?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var fontSize by rememberSaveable { mutableFloatStateOf(19f) }
+    var lineScale by rememberSaveable { mutableFloatStateOf(1.55f) }
+    var status by remember { mutableStateOf("") }
+    val listState = rememberLazyListState()
 
- val selectedBook = books.firstOrNull { it.bookCode == bookCode }
- val bookIndex = books.indexOfFirst { it.bookCode == bookCode }
- val chapterIndex = chapters.indexOf(chapter)
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) scope.launch {
+            status = if (english) "Installing Bible edition…" else "የመጽሐፍ ቅዱስ ትርጉም በመጫን ላይ…"
+            val result = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { BiblePackageImporter.install(it, dao) }
+                        ?: error("Unable to open Bible package")
+                }
+            }
+            status = result.fold(
+                { count -> if (english) "Installed $count verse records." else "$count ጥቅሶች ተጭነዋል።" },
+                { error -> if (english) "Import failed: ${error.message}" else "መጫን አልተሳካም፦ ${error.message}" }
+            )
+            pageName = BiblePage.EDITIONS.name
+        }
+    }
 
- fun chooseBook(book: BibleBookSummary) {
-  bookCode = book.bookCode; chapter = 1; verseTarget = null
-  query = ""; searchOpen = false; navigator = false
- }
- fun previous() {
-  if (chapterIndex > 0) chapter = chapters[chapterIndex - 1]
-  else if (bookIndex > 0) { bookCode = books[bookIndex - 1].bookCode; chapter = books[bookIndex - 1].chapterCount }
-  verseTarget = null
- }
- fun next() {
-  if (chapterIndex >= 0 && chapterIndex < chapters.lastIndex) chapter = chapters[chapterIndex + 1]
-  else if (bookIndex >= 0 && bookIndex < books.lastIndex) { bookCode = books[bookIndex + 1].bookCode; chapter = 1 }
-  verseTarget = null
- }
- LaunchedEffect(bookCode, chapters) {
- }
+    LaunchedEffect(translations) {
+        if (translationId == null || translations.none { it.id == translationId }) {
+            translationId = translations.firstOrNull { it.id == TrustedBibleSourceRegistry.AMH_FULL_ID }?.id
+                ?: translations.firstOrNull()?.id
+        }
+    }
+    LaunchedEffect(translationId) {
+        val id = translationId
+        books = if (id == null) emptyList() else withContext(Dispatchers.IO) { dao.getBookSummaries(id) }
+        if (books.none { it.bookCode == bookCode }) {
+            bookCode = books.firstOrNull()?.bookCode
+            chapter = 1
+        }
+    }
+    LaunchedEffect(translationId, bookCode) {
+        val id = translationId
+        val code = bookCode
+        chapters = if (id == null || code == null) emptyList() else withContext(Dispatchers.IO) {
+            dao.getChaptersForBook(id, code).map { it.chapter }
+        }
+        if (chapter !in chapters) chapter = chapters.firstOrNull() ?: 1
+        verseTarget = null
+    }
+    LaunchedEffect(translationId, bookCode, chapter) {
+        val id = translationId
+        val code = bookCode
+        verses = if (id == null || code == null) emptyList() else withContext(Dispatchers.IO) {
+            dao.getChapterVerses(id, code, chapter)
+        }
+        verseTarget = pendingVerse?.takeIf { target -> verses.any { it.verseNumber == target } }
+        pendingVerse = null
+    }
+    LaunchedEffect(query, translationId, page) {
+        val id = translationId
+        val term = query.trim()
+        if (page == BiblePage.SEARCH && id != null && term.isNotEmpty()) {
+            delay(250)
+            val match = "\"" + term.replace("\"", "").replace("*", "") + "\""
+            results = runCatching {
+                withContext(Dispatchers.IO) { dao.searchVerses(match, id) }
+            }.getOrDefault(emptyList())
+        } else if (term.isBlank()) results = emptyList()
+    }
+    LaunchedEffect(verseTarget, verses) {
+        val target = verseTarget ?: return@LaunchedEffect
+        val index = verses.indexOfFirst { it.verseNumber == target }
+        if (index >= 0) listState.animateScrollToItem(index + 1)
+    }
 
- Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-  if (bootstrap is BibleBootstrapResult.Installing)
-   Text(if (english) "Installing complete Amharic Bible…" else "ሙሉ መጽሐፍ ቅዱስ በመጫን ላይ…")
-  if (bootstrap is BibleBootstrapResult.Failed) Card(Modifier.fillMaxWidth()) {
-   Column(Modifier.padding(12.dp)) {
-    Text((bootstrap as BibleBootstrapResult.Failed).message, color = MaterialTheme.colorScheme.error)
-    Button(onClick = { scope.launch(Dispatchers.IO) { BibleBootstrap.install(context) } }) {
-     Text(if (english) "Retry installation" else "እንደገና ሞክር")
+    val selectedBook = books.firstOrNull { it.bookCode == bookCode }
+    val bookIndex = books.indexOfFirst { it.bookCode == bookCode }
+    val chapterCounts = books.map { it.chapterCount }
+    val location = if (bookIndex >= 0) BibleLocation(bookIndex, chapter) else null
+
+    fun openPage(destination: BiblePage) {
+        pageName = destination.name
+        if (destination != BiblePage.SEARCH) query = ""
     }
-   }
-  }
-  if (translations.isEmpty()) {
-   Text(if (english) "No Bible edition installed." else "የተጫነ ትርጉም የለም።")
-   OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) }) {
-    Text(if (english) "Import Bible package" else "የመጽሐፍ ቅዱስ ጥቅል አስገባ")
-   }
-  } else if (navigator) {
-   Row(verticalAlignment = Alignment.CenterVertically) {
-    Icon(Icons.Default.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-    Column(Modifier.weight(1f).padding(start = 8.dp)) {
-     Text(if (english) "Bible navigation" else "የመጽሐፍ ቅዱስ አሰሳ", style = MaterialTheme.typography.headlineSmall)
-     Text(if (english) "Select a book to open its chapters and verses" else "ምዕራፎችንና ጥቅሶችን ለመክፈት መጽሐፍ ይምረጡ", style = MaterialTheme.typography.bodySmall)
+    fun chooseBook(book: BibleBookSummary) {
+        bookCode = book.bookCode
+        chapter = 1
+        verseTarget = null
+        pendingVerse = null
+        pageName = BiblePage.READER.name
     }
-    TextButton(onClick = { navigator = false }) { Text(if (english) "Reader" else "አንባቢ") }
-   }
-   LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-    item {
-     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      Text(if (english) "OLD TESTAMENT" else "ብሉይ ኪዳን", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-      Text(books.count { it.bookOrder <= 39 }.toString() + "/39")
-     }
+    fun moveTo(next: BibleLocation?) {
+        if (next == null) return
+        bookCode = books.getOrNull(next.bookIndex)?.bookCode
+        chapter = next.chapter
+        verseTarget = null
+        pendingVerse = null
     }
-    items(books.filter { it.bookOrder <= 39 }, key = { it.bookCode }) { book ->
-     Card(Modifier.fillMaxWidth().clickable { chooseBook(book) }) {
-      Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-       Column(Modifier.weight(1f)) {
-        Text(bookTitle(book, english), style = MaterialTheme.typography.titleMedium)
-        Text(
-         if (english) book.chapterCount.toString() + " chapters · " + book.verseCount + " verses"
-         else book.chapterCount.toString() + " ምዕራፎች · " + book.verseCount + " ጥቅሶች",
-         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-       }
-       Icon(Icons.Default.ArrowForward, contentDescription = if (english) "Open book" else "መጽሐፍ ክፈት")
-      }
-     }
+
+    Column(
+        modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        if (bootstrap is BibleBootstrapResult.Installing) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+        }
+        if (bootstrap is BibleBootstrapResult.Failed) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp)) {
+                    Text((bootstrap as BibleBootstrapResult.Failed).message, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { scope.launch(Dispatchers.IO) { BibleBootstrap.install(context) } }) {
+                        Text(if (english) "Retry installation" else "እንደገና ሞክር")
+                    }
+                }
+            }
+        }
+
+        if (translations.isEmpty()) {
+            Text(if (english) "No Bible edition installed." else "የተጫነ የመጽሐፍ ቅዱስ ትርጉም የለም።")
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) }) {
+                Text(if (english) "Import Bible edition" else "የመጽሐፍ ቅዱስ ትርጉም አስገባ")
+            }
+        } else {
+            when (page) {
+                BiblePage.READER -> {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        TextButton(onClick = onExit, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text("⌂", style = MaterialTheme.typography.titleLarge)
+                        }
+                        Text(
+                            selectedBook?.let { bookTitle(it, english) } ?: if (english) "Bible" else "መጽሐፍ ቅዱስ",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1
+                        )
+                        TextButton(onClick = { openPage(BiblePage.MODULES) }, contentPadding = PaddingValues(horizontal = 6.dp)) {
+                            Text("☰", style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        var chapterMenu by remember { mutableStateOf(false) }
+                        var verseMenu by remember { mutableStateOf(false) }
+                        Box {
+                            OutlinedButton(onClick = { chapterMenu = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {
+                                Text((if (english) "Chapter " else "ምዕራፍ ") + chapter + " ▾")
+                            }
+                            DropdownMenu(expanded = chapterMenu, onDismissRequest = { chapterMenu = false }) {
+                                chapters.forEach { number ->
+                                    DropdownMenuItem(
+                                        text = { Text(number.toString()) },
+                                        onClick = { chapter = number; verseTarget = null; chapterMenu = false }
+                                    )
+                                }
+                            }
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Box {
+                            OutlinedButton(onClick = { verseMenu = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp)) {
+                                Text((if (english) "Verse " else "ጥቅስ ") + (verseTarget ?: "—") + " ▾")
+                            }
+                            DropdownMenu(expanded = verseMenu, onDismissRequest = { verseMenu = false }) {
+                                verses.forEach { verse ->
+                                    DropdownMenuItem(
+                                        text = { Text(verse.verseNumber.toString()) },
+                                        onClick = { verseTarget = verse.verseNumber; verseMenu = false }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceEvenly
+                    ) {
+                        IconButton(
+                            onClick = { moveTo(location?.let { BibleNavigation.previousBook(chapterCounts, it) }) },
+                            enabled = location?.let { BibleNavigation.previousBook(chapterCounts, it) != null } == true
+                        ) { Text("≪", style = MaterialTheme.typography.titleMedium) }
+                        IconButton(
+                            onClick = { moveTo(location?.let { BibleNavigation.previousChapter(chapterCounts, it) }) },
+                            enabled = location?.let { BibleNavigation.previousChapter(chapterCounts, it) != null } == true
+                        ) { Text("‹", style = MaterialTheme.typography.titleLarge) }
+                        Text(
+                            if (english) "${bookIndex + 1} / ${books.size}" else "${bookIndex + 1} / ${books.size}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        IconButton(
+                            onClick = { moveTo(location?.let { BibleNavigation.nextChapter(chapterCounts, it) }) },
+                            enabled = location?.let { BibleNavigation.nextChapter(chapterCounts, it) != null } == true
+                        ) { Text("›", style = MaterialTheme.typography.titleLarge) }
+                        IconButton(
+                            onClick = { moveTo(location?.let { BibleNavigation.nextBook(chapterCounts, it) }) },
+                            enabled = location?.let { BibleNavigation.nextBook(chapterCounts, it) != null } == true
+                        ) { Text("≫", style = MaterialTheme.typography.titleMedium) }
+                    }
+
+                    HorizontalDivider()
+                    LazyColumn(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        state = listState,
+                        verticalArrangement = Arrangement.spacedBy(1.dp)
+                    ) {
+                        item {
+                            Text(
+                                (selectedBook?.let { bookTitle(it, english) } ?: "") + " " + chapter,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
+                        }
+                        items(verses, key = { "verse-" + it.id }) { verse ->
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { verseTarget = verse.verseNumber }
+                                    .padding(vertical = 9.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                val reference = if (verse.verseEndNumber != null)
+                                    "${verse.verseNumber}-${verse.verseEndNumber}" else verse.verseNumber.toString()
+                                Text(
+                                    reference,
+                                    modifier = Modifier.padding(end = 12.dp),
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                                Text(
+                                    verse.text,
+                                    fontSize = fontSize.sp,
+                                    lineHeight = (fontSize * lineScale).sp,
+                                    color = if (verseTarget == verse.verseNumber)
+                                        MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                        }
+                    }
+                }
+
+                BiblePage.MODULES -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { openPage(BiblePage.READER) }) { Text("‹ " + if (english) "Reader" else "አንባቢ") }
+                        Spacer(Modifier.weight(1f))
+                        Text(if (english) "Bible tools" else "የመጽሐፍ ቅዱስ መሣሪያዎች", style = MaterialTheme.typography.titleLarge)
+                    }
+                    val modules = listOf(
+                        Triple(BiblePage.NAVIGATOR, if (english) "Book navigator" else "የመጻሕፍት ዝርዝር", if (english) "Browse all 66 books" else "66ቱን መጻሕፍት ያስሱ"),
+                        Triple(BiblePage.SEARCH, if (english) "Scripture search" else "የቅዱስ መጽሐፍ ፍለጋ", if (english) "Find a word or passage" else "ቃል ወይም ክፍል ይፈልጉ"),
+                        Triple(BiblePage.EDITIONS, if (english) "Bible editions" else "የመጽሐፍ ቅዱስ ትርጉሞች", if (english) "Select or import translations" else "ትርጉም ይምረጡ ወይም ያስገቡ"),
+                        Triple(BiblePage.SETTINGS, if (english) "Reader settings" else "የአንባቢ ቅንብሮች", if (english) "Typography and reading preferences" else "የጽሑፍና የንባብ ምርጫዎች")
+                    )
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(modules) { (destination, title, description) ->
+                            Card(Modifier.fillMaxWidth().clickable { openPage(destination) }) {
+                                Column(Modifier.padding(16.dp)) {
+                                    Text(title, style = MaterialTheme.typography.titleMedium)
+                                    Text(description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                BiblePage.NAVIGATOR -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { openPage(BiblePage.MODULES) }) { Text("‹ " + if (english) "Tools" else "መሣሪያዎች") }
+                        Spacer(Modifier.weight(1f))
+                        Text(if (english) "Books" else "መጻሕፍት", style = MaterialTheme.typography.titleLarge)
+                    }
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        item { Text(if (english) "OLD TESTAMENT · 39 BOOKS" else "ብሉይ ኪዳን · 39 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+                        items(books.filter { it.bookOrder <= 39 }, key = { it.bookCode }) { book ->
+                            BookNavigatorRow(book, english, onClick = { chooseBook(book) })
+                        }
+                        item { Text(if (english) "NEW TESTAMENT · 27 BOOKS" else "አዲስ ኪዳን · 27 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
+                        items(books.filter { it.bookOrder > 39 }, key = { it.bookCode }) { book ->
+                            BookNavigatorRow(book, english, onClick = { chooseBook(book) })
+                        }
+                    }
+                }
+
+                BiblePage.SEARCH -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { openPage(BiblePage.MODULES) }) { Text("‹ " + if (english) "Tools" else "መሣሪያዎች") }
+                        Spacer(Modifier.weight(1f))
+                        Text(if (english) "Search Scripture" else "ቅዱስ መጽሐፍን ፈልግ", style = MaterialTheme.typography.titleLarge)
+                    }
+                    OutlinedTextField(
+                        value = query,
+                        onValueChange = { query = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        label = { Text(if (english) "Search words or phrases" else "ቃላትን ወይም ሐረጎችን ፈልግ") }
+                    )
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(results, key = { "result-" + it.id }) { result ->
+                            Card(Modifier.fillMaxWidth().clickable {
+                                if (bookCode == result.bookCode && chapter == result.chapter) {
+                                    verseTarget = result.verseNumber
+                                } else {
+                                    pendingVerse = result.verseNumber
+                                    bookCode = result.bookCode
+                                    chapter = result.chapter
+                                }
+                                pageName = BiblePage.READER.name
+                            }) {
+                                Column(Modifier.padding(12.dp)) {
+                                    val title = books.firstOrNull { it.bookCode == result.bookCode }?.let { bookTitle(it, english) } ?: result.bookName
+                                    Text("$title ${result.chapter}:${result.verseNumber}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                                    Text(result.text, maxLines = 4)
+                                }
+                            }
+                        }
+                        if (query.isNotBlank() && results.isEmpty()) {
+                            item { Text(if (english) "No matching verses found." else "ተዛማጅ ጥቅሶች አልተገኙም።", modifier = Modifier.padding(12.dp)) }
+                        }
+                    }
+                }
+
+                BiblePage.EDITIONS -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { openPage(BiblePage.MODULES) }) { Text("‹ " + if (english) "Tools" else "መሣሪያዎች") }
+                        Spacer(Modifier.weight(1f))
+                        Text(if (english) "Bible editions" else "የመጽሐፍ ቅዱስ ትርጉሞች", style = MaterialTheme.typography.titleLarge)
+                    }
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        items(translations, key = { it.id }) { edition ->
+                            Card(Modifier.fillMaxWidth().clickable {
+                                translationId = edition.id
+                                bookCode = null
+                                chapter = 1
+                                verseTarget = null
+                                pageName = BiblePage.READER.name
+                            }) {
+                                Column(Modifier.padding(14.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Text(edition.displayName, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                                        if (edition.id == translationId) Text(if (english) "SELECTED" else "ተመርጧል", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    Text(edition.languageCode.uppercase() + " · " + edition.corpusScope, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        (if (english) "Publisher: " else "አታሚ፦ ") + edition.publisher,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        (if (english) "Rights: " else "ፈቃድ፦ ") + edition.licenseName,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = { importLauncher.launch(arrayOf("application/json", "text/json")) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text(if (english) "Import Bible package" else "የመጽሐፍ ቅዱስ ጥቅል አስገባ") }
+                }
+
+                BiblePage.SETTINGS -> {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(onClick = { openPage(BiblePage.MODULES) }) { Text("‹ " + if (english) "Tools" else "መሣሪያዎች") }
+                        Spacer(Modifier.weight(1f))
+                        Text(if (english) "Reader settings" else "የአንባቢ ቅንብሮች", style = MaterialTheme.typography.titleLarge)
+                    }
+                    Text(if (english) "Text size" else "የጽሑፍ መጠን")
+                    Text("${fontSize.toInt()} sp", style = MaterialTheme.typography.labelMedium)
+                    Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 15f..30f)
+                    Text(if (english) "Line spacing" else "የመስመር ክፍተት")
+                    Text(String.format(java.util.Locale.ROOT, "%.2f×", lineScale), style = MaterialTheme.typography.labelMedium)
+                    Slider(value = lineScale, onValueChange = { lineScale = it }, valueRange = 1.2f..2.0f)
+                    Text(if (english) "Preview" else "ቅድመ እይታ", style = MaterialTheme.typography.titleMedium)
+                    Card(Modifier.fillMaxWidth()) {
+                        Text(
+                            if (english) "The Lord is my shepherd; I shall not want." else "እግዚአብሔር እረኛዬ ነው፤ የሚያሳጣኝም የለም።",
+                            Modifier.padding(16.dp),
+                            fontSize = fontSize.sp,
+                            lineHeight = (fontSize * lineScale).sp
+                        )
+                    }
+                    TextButton(onClick = { fontSize = 19f; lineScale = 1.55f }) {
+                        Text(if (english) "Reset reading settings" else "የንባብ ቅንብሮችን መልስ")
+                    }
+                }
+            }
+        }
+        if (status.isNotBlank() && page == BiblePage.EDITIONS) {
+            Text(status, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+        }
     }
-    item {
-     Spacer(Modifier.height(8.dp))
-     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-      Text(if (english) "NEW TESTAMENT" else "አዲስ ኪዳን", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-      Text(books.count { it.bookOrder > 39 }.toString() + "/27")
-     }
+}
+
+@Composable
+private fun BookNavigatorRow(book: BibleBookSummary, english: Boolean, onClick: () -> Unit) {
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
+        Row(
+            Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(bookTitle(book, english), style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (english) "${book.chapterCount} chapters · ${book.verseCount} verses"
+                    else "${book.chapterCount} ምዕራፎች · ${book.verseCount} ጥቅሶች",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+        }
     }
-    items(books.filter { it.bookOrder > 39 }, key = { it.bookCode }) { book ->
-     Card(Modifier.fillMaxWidth().clickable { chooseBook(book) }) {
-      Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-       Column(Modifier.weight(1f)) {
-        Text(bookTitle(book, english), style = MaterialTheme.typography.titleMedium)
-        Text(
-         if (english) book.chapterCount.toString() + " chapters · " + book.verseCount + " verses"
-         else book.chapterCount.toString() + " ምዕራፎች · " + book.verseCount + " ጥቅሶች",
-         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-       }
-       Icon(Icons.Default.ArrowForward, contentDescription = if (english) "Open book" else "መጽሐፍ ክፈት")
-      }
-     }
-    }
-   }
-  } else {
-   Row(verticalAlignment = Alignment.CenterVertically) {
-    TextButton(onClick = { navigator = true }) {
-     Icon(Icons.Default.MenuBook, contentDescription = null)
-     Text(if (english) "Books" else "መጻሕፍት")
-    }
-    Spacer(Modifier.weight(1f))
-    Box {
-     OutlinedButton(onClick = { editionOpen = true }) {
-      Text(if (english) "Edition" else "ትርጉም")
-     }
-     DropdownMenu(expanded = editionOpen, onDismissRequest = { editionOpen = false }) {
-      translations.forEach { edition ->
-       DropdownMenuItem(text = { Text(edition.displayName) }, onClick = {
-        translationId = edition.id; editionOpen = false
-       })
-      }
-     }
-    }
-    Box {
-     IconButton(onClick = { overflowOpen = true }) { Icon(Icons.Default.MoreVert, contentDescription = if (english) "More options" else "ተጨማሪ") }
-     DropdownMenu(expanded = overflowOpen, onDismissRequest = { overflowOpen = false }) {
-      DropdownMenuItem(text = { Text(if (english) "Browse books" else "መጻሕፍትን አስስ") }, onClick = { overflowOpen = false; navigator = true })
-      DropdownMenuItem(text = { Text(if (english) "Import Bible edition" else "ትርጉም አስገባ") }, onClick = {
-       overflowOpen = false; importLauncher.launch(arrayOf("application/json", "text/json"))
-      })
-      DropdownMenuItem(text = { Text(if (english) "Close search" else "ፍለጋን ዝጋ") }, onClick = {
-       overflowOpen = false; query = ""; searchOpen = false
-      })
-     }
-    }
-    IconButton(onClick = { searchOpen = !searchOpen; if (!searchOpen) query = "" }) {
-     Icon(if (searchOpen) Icons.Default.Close else Icons.Default.Search, contentDescription = if (english) "Search" else "ፈልግ")
-    }
-   }
-   if (searchOpen) OutlinedTextField(
-    value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(),
-    singleLine = true, label = { Text(if (english) "Search Scripture" else "መጽሐፍ ቅዱስ ፈልግ") },
-    trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { query = "" }) { Icon(Icons.Default.Close, contentDescription = "Clear") } }
-   )
-   if (query.isNotBlank()) {
-    Text(if (english) "SEARCH RESULTS" else "የፍለጋ ውጤቶች", style = MaterialTheme.typography.labelLarge)
-    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-     items(results, key = { "search-" + it.id }) { result ->
-      Card(Modifier.fillMaxWidth().clickable {
-       if (bookCode == result.bookCode && chapter == result.chapter) {
-        verseTarget = result.verseNumber
-       } else {
-        pendingVerse = result.verseNumber; bookCode = result.bookCode; chapter = result.chapter
-       }
-       query = ""; searchOpen = false
-      }) {
-       Column(Modifier.padding(12.dp)) {
-        val title = books.firstOrNull { it.bookCode == result.bookCode }?.let { bookTitle(it, english) } ?: result.bookName
-        Text(title + " " + result.chapter + ":" + result.verseNumber, style = MaterialTheme.typography.labelLarge)
-        Text(result.text)
-       }
-      }
-     }
-    }
-   } else {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-     Column(Modifier.weight(1f)) {
-      Text(selectedBook?.let { bookTitle(it, english) } ?: "", style = MaterialTheme.typography.headlineSmall)
-      Text(if (english) "Chapter " + chapter else "ምዕራፍ " + chapter, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-     }
-     Box {
-      OutlinedButton(onClick = { chapterOpen = true }) { Text((if (english) "Ch. " else "ምዕ. ") + chapter + " ▾") }
-      DropdownMenu(expanded = chapterOpen, onDismissRequest = { chapterOpen = false }) {
-       chapters.forEach { value ->
-        DropdownMenuItem(text = { Text(value.toString()) }, onClick = { chapter = value; chapterOpen = false })
-       }
-      }
-     }
-     Box {
-      OutlinedButton(onClick = { verseOpen = true }) { Text((if (english) "Verse" else "ጥቅስ") + " ▾") }
-      DropdownMenu(expanded = verseOpen, onDismissRequest = { verseOpen = false }) {
-       verses.forEach { v ->
-        DropdownMenuItem(text = { Text(v.verseNumber.toString()) }, onClick = { verseTarget = v.verseNumber; verseOpen = false })
-       }
-      }
-     }
-    }
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-     IconButton(onClick = { previous() }, enabled = bookIndex > 0 || chapterIndex > 0) {
-      Icon(Icons.Default.ArrowBack, contentDescription = if (english) "Previous chapter or book" else "ቀዳሚው ምዕራፍ ወይም መጽሐፍ")
-     }
-     Text((bookIndex + 1).toString() + " / " + books.size, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-     IconButton(onClick = { next() }, enabled = bookIndex >= 0 && (chapterIndex < chapters.lastIndex || bookIndex < books.lastIndex)) {
-      Icon(Icons.Default.ArrowForward, contentDescription = if (english) "Next chapter or book" else "ቀጣዩ ምዕራፍ ወይም መጽሐፍ")
-     }
-    }
-    HorizontalDivider()
-    LazyColumn(Modifier.weight(1f), state = listState, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-     item {
-      Text((selectedBook?.let { bookTitle(it, english) } ?: "") + " " + chapter,
-       style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold,
-       modifier = Modifier.padding(vertical = 8.dp))
-     }
-     items(verses, key = { "verse-" + it.id }) { v ->
-      Row(Modifier.fillMaxWidth().clickable { verseTarget = v.verseNumber }.padding(vertical = 9.dp, horizontal = 4.dp), verticalAlignment = Alignment.Top) {
-       val ref = if (v.verseEndNumber != null) v.verseNumber.toString() + "-" + v.verseEndNumber else v.verseNumber.toString()
-       Text(ref, modifier = Modifier.padding(end = 12.dp), color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium)
-       Text(v.text, style = MaterialTheme.typography.bodyLarge,
-        color = if (verseTarget == v.verseNumber) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface)
-      }
-      HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
-     }
-    }
-   }
-  }
-  if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
- }
 }
