@@ -33,10 +33,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 import com.qalstudio.app.data.local.BibleVerseEntity
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.data.local.TrustedBibleSourceRegistry
-import java.time.LocalDate
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -57,10 +57,10 @@ fun HomeScreen(
             val dao = QalDatabase.get(context).bibleDao()
             val preferredId = if (english) TrustedBibleSourceRegistry.ENG_WEBU_ID else TrustedBibleSourceRegistry.AMH_FULL_ID
             val selected = dao.getTranslation(preferredId)?.id
-                ?: kotlinx.coroutines.flow.first(dao.observeAvailableTranslations()).firstOrNull()?.id
+                ?: dao.observeAvailableTranslations().first().firstOrNull()?.id
             if (selected == null) null else {
                 val count = dao.countVerses(selected)
-                if (count == 0) null else dao.getVerseAtOffset(selected, (LocalDate.now().dayOfYear - 1) % count)
+                if (count == 0) null else dao.getVerseAtOffset(selected, (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) - 1) % count)
             }
         }
     }
