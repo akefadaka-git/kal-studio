@@ -107,6 +107,14 @@ interface AudioRecordingDao {
     suspend fun insert(recording: AudioRecordingEntity)
 }
 
+data class BibleBookSummary(
+    val bookCode: String,
+    val bookOrder: Int,
+    val bookName: String,
+    val chapterCount: Int,
+    val verseCount: Int
+)
+
 @Dao
 interface BibleDao {
     @Query("SELECT * FROM bible_translations ORDER BY displayName")
@@ -132,6 +140,13 @@ interface BibleDao {
 
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId GROUP BY bookCode ORDER BY bookOrder")
     suspend fun getBooksForTranslation(translationId: String): List<BibleVerseEntity>
+
+    @Query("""
+        SELECT bookCode, bookOrder, bookName, COUNT(DISTINCT chapter) AS chapterCount, COUNT(*) AS verseCount
+        FROM bible_verses WHERE translationId = :translationId
+        GROUP BY bookCode, bookOrder, bookName ORDER BY bookOrder
+    """)
+    suspend fun getBookSummaries(translationId: String): List<BibleBookSummary>
 
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId AND bookCode = :bookCode GROUP BY chapter ORDER BY chapter")
     suspend fun getChaptersForBook(translationId: String, bookCode: String): List<BibleVerseEntity>
