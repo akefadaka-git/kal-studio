@@ -1,16 +1,17 @@
 package com.qalstudio.app.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -23,6 +24,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -30,128 +32,155 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.first
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.qalstudio.app.R
 import com.qalstudio.app.data.local.BibleVerseEntity
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.data.local.TrustedBibleSourceRegistry
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
-private data class QuickAction(val titleAm: String, val titleEn: String, val subtitleAm: String, val subtitleEn: String, val icon: ImageVector, val destination: String)
+private data class HomeModule(
+    val titleAm: String,
+    val titleEn: String,
+    val detailAm: String,
+    val detailEn: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val destination: String
+)
 
 @Composable
-fun HomeScreen(
-    english: Boolean,
-    modifier: Modifier = Modifier,
-    onNavigate: (String) -> Unit
-) {
+fun HomeScreen(english: Boolean, modifier: Modifier = Modifier, onNavigate: (String) -> Unit) {
     val context = LocalContext.current
     var dailyVerse by remember { mutableStateOf<BibleVerseEntity?>(null) }
     LaunchedEffect(english) {
         dailyVerse = withContext(Dispatchers.IO) {
             val dao = QalDatabase.get(context).bibleDao()
             val preferredId = if (english) TrustedBibleSourceRegistry.ENG_WEBU_ID else TrustedBibleSourceRegistry.AMH_FULL_ID
-            val selected = dao.getTranslation(preferredId)?.id
-                ?: dao.observeAvailableTranslations().first().firstOrNull()?.id
+            val selected = dao.getTranslation(preferredId)?.id ?: dao.observeAvailableTranslations().first().firstOrNull()?.id
             if (selected == null) null else {
                 val count = dao.countVerses(selected)
-                if (count == 0) null else dao.getVerseAtOffset(selected, (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) - 1) % count)
+                if (count == 0) null else dao.getVerseAtOffset(selected,
+                    (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) - 1) % count)
             }
         }
     }
-
-    val actions = listOf(
-        QuickAction("መጽሐፍ ቅዱስ", "Bible", "አንብብ እና አጥና", "Read and study", Icons.Default.Book, "BIBLE"),
-        QuickAction("ስብከት አዘጋጅ", "Prepare sermon", "ሐሳብህን አደራጅ", "Build your message", Icons.Default.NoteAlt, "SERMON"),
-        QuickAction("ስብከት ቅዳ", "Record sermon", "ድምፅህን አስቀምጥ", "Capture your message", Icons.Default.Mic, "RECORDING"),
-        QuickAction("የድምፅ ማዳመጫ", "Audio library", "ቅጂዎችህን አግኝ", "Find your recordings", Icons.Default.Headphones, "LIBRARY")
+    val modules = listOf(
+        HomeModule("መጽሐፍ ቅዱስ", "Bible reader", "አንብብ፣ ፈልግ፣ አጥና", "Read, search and study", Icons.Default.Book, "BIBLE"),
+        HomeModule("ስብከት አዘጋጅ", "Sermon studio", "ጥልቅ የስብከት ዝግጅት", "Build an expository message", Icons.Default.NoteAlt, "SERMON"),
+        HomeModule("ድምፅ ቅዳ", "Recordings", "ስብከትህን ቅረጽ", "Capture your message", Icons.Default.Mic, "RECORDING"),
+        HomeModule("የድምፅ ቤተ መዛግብት", "Audio library", "ቅጂዎችህን አደራጅ", "Organize your recordings", Icons.Default.Headphones, "LIBRARY")
     )
-
-    Column(
-        modifier = modifier.fillMaxSize().padding(horizontal = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Spacer(Modifier.height(4.dp))
-        Text(
-            if (english) "Welcome to Kal Studio" else "ወደ ቃል ስቱዲዮ እንኳን በደህና መጡ",
-            style = MaterialTheme.typography.headlineSmall
-        )
-        Text(
-            if (english) "A thoughtful space for Scripture, study and the message you prepare." else "ለቃሉ፣ ለጥናትና ለምታዘጋጀው መልእክት የተዘጋጀ የሥራ ቦታ።",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Text(
-            if (english) "We’re glad you’re here. Spend a moment with Scripture, then prepare and share the message you’ve been given."
-            else "ወደ ቃል ስቱዲዮ በደህና መጡ። ከቃሉ ጋር ጊዜ ያሳልፉ፤ የተማሩትንም መልእክት በጥራት ያዘጋጁና ያካፍሉ።",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        Card(shape = RoundedCornerShape(20.dp)) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(if (english) "VERSE OF THE DAY" else "የዕለቱ ጥቅስ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-                if (dailyVerse == null) {
-                    Text(if (english) "Your daily verse will appear when a Bible edition is ready." else "የመጽሐፍ ቅዱስ ትርጉም ሲዘጋጅ የዕለቱ ጥቅስ ይታያል።", style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    Text(dailyVerse!!.text, style = MaterialTheme.typography.bodyLarge)
-                    Text("${dailyVerse!!.bookName} ${dailyVerse!!.chapter}:${dailyVerse!!.verseNumber}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
-                }
-            }
-        }
-
-        Card(
-            shape = RoundedCornerShape(24.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)
-        ) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                    Spacer(Modifier.width(8.dp))
-                    Text(if (english) "YOUR STUDY SPACE" else "የጥናት ቦታህ", color = MaterialTheme.colorScheme.onPrimary, style = MaterialTheme.typography.labelLarge)
-                }
-                Text(
-                    if (english) "Start with a passage. Build a message with clarity." else "በመጽሐፍ ቅዱስ ክፍል ጀምር፤ መልእክትህን በግልጽነት አዘጋጅ።",
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    style = MaterialTheme.typography.titleLarge
-                )
-                Text(
-                    if (english) "Your work stays on this device in the first release." else "በመጀመሪያው ስሪት ሥራህ በዚህ መሣሪያ ላይ ይቀመጣል።",
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.75f),
-                    style = MaterialTheme.typography.bodySmall
-                )
-                Button(onClick = { onNavigate("SERMON") }) {
-                    Text(if (english) "Create a sermon" else "ስብከት ጀምር")
-                }
-            }
-        }
-
-        Text(if (english) "QUICK ACCESS" else "ፈጣን መዳረሻ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            items(actions) { action ->
-                Card(
-                    onClick = { onNavigate(action.destination) },
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Icon(action.icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text(if (english) action.titleEn else action.titleAm, style = MaterialTheme.typography.titleMedium)
-                        Text(if (english) action.subtitleEn else action.subtitleAm, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(28.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
+                Row(Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Image(painterResource(R.drawable.kal_studio_logo),
+                        contentDescription = if (english) "Kal Studio logo" else "የቃል ስቱዲዮ አርማ",
+                        modifier = Modifier.size(76.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(if (english) "Welcome to Kal Studio" else "ወደ ቃል ስቱዲዮ እንኳን በደህና መጡ",
+                            style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.SemiBold)
+                        Text(if (english) "A focused workspace for Scripture, study and sermon preparation."
+                            else "ለቃሉ፣ ለጥናትና ለስብከት ዝግጅት የተዘጋጀ የሥራ ቦታ።",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.82f))
                     }
                 }
             }
         }
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(if (english) "YOUR STUDY WORKSPACE" else "የጥናት የሥራ ቦታህ",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    Text(if (english) "What would you like to work on?" else "ዛሬ ምን ላይ መሥራት ይፈልጋሉ?",
+                        style = MaterialTheme.typography.titleMedium)
+                }
+                Icon(Icons.Default.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(if (english) "VERSE OF THE DAY" else "የዕለቱ ጥቅስ",
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        Spacer(Modifier.weight(1f))
+                        Text(if (english) "WEBU" else "አማርኛ", style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    if (dailyVerse == null) {
+                        Text(if (english) "Your selected Bible edition is being prepared. The verse will appear here."
+                            else "የተመረጠው የመጽሐፍ ቅዱስ ትርጉም ሲዘጋጅ ጥቅሱ እዚህ ይታያል።",
+                            style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text(dailyVerse!!.text, style = MaterialTheme.typography.bodyLarge)
+                        Text("${dailyVerse!!.bookName} ${dailyVerse!!.chapter}:${dailyVerse!!.verseNumber}",
+                            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.secondary)
+                    }
+                    OutlinedButton(onClick = { onNavigate("BIBLE") }) {
+                        Text(if (english) "Open Bible reader" else "መጽሐፍ ቅዱስን ክፈት")
+                    }
+                }
+            }
+        }
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (english) "STUDY MODULES" else "የጥናት ክፍሎች",
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                Text(if (english) "· 4 workspaces" else "· 4 የሥራ ክፍሎች",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        items(2) { rowIndex ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                modules.drop(rowIndex * 2).take(2).forEach { module ->
+                    Card(onClick = { onNavigate(module.destination) }, modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(22.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+                        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                            Icon(module.icon, contentDescription = null, tint = MaterialTheme.colorScheme.secondary,
+                                modifier = Modifier.size(28.dp))
+                            Text(if (english) module.titleEn else module.titleAm,
+                                style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            Text(if (english) module.detailEn else module.detailAm,
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text(if (english) "PREPARE WITH CONTEXT" else "በአውድ ያዘጋጁ",
+                        style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                    Text(if (english) "Start with the passage. Review its context, identify its message, then shape your teaching."
+                        else "ከመጽሐፍ ቅዱስ ክፍሉ ይጀምሩ፤ አውዱን ይመርምሩ፣ ዋና መልእክቱን ይለዩ፣ ትምህርቱንም ያዘጋጁ።",
+                        style = MaterialTheme.typography.bodyMedium)
+                    Button(onClick = { onNavigate("SERMON") }) {
+                        Text(if (english) "Open Sermon Studio" else "የስብከት ስቱዲዮን ክፈት")
+                    }
+                }
+            }
+        }
+        item { Spacer(Modifier.height(8.dp)) }
     }
 }

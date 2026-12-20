@@ -5,6 +5,7 @@ import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.Fts4
 import androidx.room.FtsOptions
 import androidx.room.Index
@@ -28,6 +29,27 @@ data class SermonDraftEntity(
     val passage: String,
     val outline: String,
     val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Entity(
+    tableName = "sermon_draft_sections",
+    primaryKeys = ["draftId", "sectionKey"],
+    foreignKeys = [ForeignKey(
+        entity = SermonDraftEntity::class,
+        parentColumns = ["id"],
+        childColumns = ["draftId"],
+        onDelete = ForeignKey.CASCADE
+    )],
+    indices = [Index("draftId"), Index(value = ["draftId", "sortOrder"])]
+)
+data class SermonDraftSectionEntity(
+    val draftId: String,
+    val sectionKey: String,
+    val title: String,
+    val content: String,
+    val origin: String = "USER",
+    val sortOrder: Int,
     val updatedAt: Long
 )
 
@@ -98,6 +120,21 @@ interface SermonDao {
 
     @Query("DELETE FROM sermon_drafts WHERE id = :id")
     suspend fun delete(id: String)
+
+    @Query("SELECT * FROM sermon_draft_sections WHERE draftId = :draftId ORDER BY sortOrder")
+    fun observeSections(draftId: String): Flow<List<SermonDraftSectionEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun saveSections(sections: List<SermonDraftSectionEntity>)
+
+    @Query("DELETE FROM sermon_draft_sections WHERE draftId = :draftId AND sectionKey = :sectionKey")
+    suspend fun deleteSection(draftId: String, sectionKey: String)
+
+    @Transaction
+    suspend fun saveDraftWithSections(draft: SermonDraftEntity, sections: List<SermonDraftSectionEntity>) {
+        save(draft)
+        saveSections(sections)
+    }
 }
 
 @Dao
@@ -139,6 +176,9 @@ interface BibleDao {
 
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId ORDER BY bookOrder, chapter, verseNumber")
     suspend fun getVersesForTranslation(translationId: String): List<BibleVerseEntity>
+
+    @Query("SELECT * FROM bible_verses WHERE translationId = :translationId AND bookCode = :bookCode ORDER BY chapter, verseNumber")
+    suspend fun getVersesForBook(translationId: String, bookCode: String): List<BibleVerseEntity>
 
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId GROUP BY bookCode ORDER BY bookOrder")
     suspend fun getBooksForTranslation(translationId: String): List<BibleVerseEntity>
@@ -238,12 +278,13 @@ interface BibleDao {
 @Database(
     entities = [
         SermonDraftEntity::class,
+        SermonDraftSectionEntity::class,
         AudioRecordingEntity::class,
         BibleTranslationEntity::class,
         BibleVerseEntity::class,
         BibleVerseSearchEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class QalDatabase : RoomDatabase() {
@@ -259,7 +300,7 @@ abstract class QalDatabase : RoomDatabase() {
                 context.applicationContext,
                 QalDatabase::class.java,
                 "qal-studio.db"
-            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build().also { instance = it }
+            ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build().also { instance = it }
         }
 
         internal val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -287,6 +328,33 @@ abstract class QalDatabase : RoomDatabase() {
         internal val MIGRATION_3_4 = object : Migration(3, 4) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("INSERT INTO bible_verse_search(bible_verse_search) VALUES('rebuild')")
+            }
+        }
+
+        /** Move existing free-form sermon outlines into a preserved, editable legacy section. */
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("""
+                    CREATE TABLE IF NOT EXISTS sermon_draft_sections (
+                        draftId TEXT NOT NULL,
+                        sectionKey TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        content TEXT NOT NULL,
+                        origin TEXT NOT NULL,
+                        sortOrder INTEGER NOT NULL,
+                        updatedAt INTEGER NOT NULL,
+                        PRIMARY KEY(draftId, sectionKey),
+                        FOREIGN KEY(draftId) REFERENCES sermon_drafts(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )
+                """.trimIndent())
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sermon_draft_sections_draftId ON sermon_draft_sections(draftId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_sermon_draft_sections_draftId_sortOrder ON sermon_draft_sections(draftId, sortOrder)")
+                db.execSQL("""
+                    INSERT INTO sermon_draft_sections (draftId, sectionKey, title, content, origin, sortOrder, updatedAt)
+                    SELECT id, 'LEGACY_OUTLINE', 'Previous sermon outline', outline, 'USER', 0, updatedAt
+                    FROM sermon_drafts
+                    WHERE TRIM(outline) != ''
+                """.trimIndent())
             }
         }
     }
