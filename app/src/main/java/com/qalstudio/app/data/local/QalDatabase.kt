@@ -142,7 +142,7 @@ interface BibleDao {
     suspend fun getBooksForTranslation(translationId: String): List<BibleVerseEntity>
 
     @Query("""
-        SELECT bookCode, bookOrder, bookName, COUNT(DISTINCT chapter) AS chapterCount, COUNT(*) AS verseCount
+        SELECT bookCode, bookOrder, bookName, COUNT(DISTINCT chapter) AS chapterCount, SUM(COALESCE(verseEndNumber, verseNumber) - verseNumber + 1) AS verseCount
         FROM bible_verses WHERE translationId = :translationId
         GROUP BY bookCode, bookOrder, bookName ORDER BY bookOrder
     """)
