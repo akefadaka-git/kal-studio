@@ -3,6 +3,8 @@ package com.qalstudio.app.ui.screens
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -444,6 +446,7 @@ fun BibleScreen(
                 }
 
                 BiblePage.SETTINGS -> {
+                    Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TextButton(onClick = { openPage(BiblePage.MODULES) }) { Text("‹ " + if (english) "Tools" else "መሣሪያዎች") }
                         Spacer(Modifier.weight(1f))
@@ -478,6 +481,7 @@ fun BibleScreen(
                     }
                     TextButton(onClick = { fontSize = 19f; lineScale = 1.55f }) {
                         Text(if (english) "Reset reading settings" else "የንባብ ቅንብሮችን መልስ")
+                    }
                     }
                 }
             }
