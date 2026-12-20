@@ -45,4 +45,19 @@ class SermonStudyAssistantTest {
         val themes = SermonStudyAssistant.themeSuggestions(verses, true)
         assertTrue(themes.any { it.contains("Love") && it.contains("3:16") })
     }
+
+    @Test
+    fun bookExpositionUsesWholeBookTextAndPassageContext() {
+        val first = BibleVerseEntity(1, "ENG_WEBU_66", "JHN", "John", 43, 1, 1, null, "In the beginning was the Word.")
+        val selected = BibleVerseEntity(2, "ENG_WEBU_66", "JHN", "John", 43, 1, 2, null, "The Word was with God and the Word was love.")
+        val third = BibleVerseEntity(3, "ENG_WEBU_66", "JHN", "John", 43, 1, 3, null, "All things came through him.")
+        val passage = ResolvedSermonPassage(john, 1, 2, 2)
+        val overview = SermonStudyAssistant.bookContext(john, passage, true, listOf(first, selected, third), listOf(selected))
+        assertTrue(overview.contains("AUTOMATIC BOOK OVERVIEW"))
+        assertTrue(overview.contains("Chapter 1"))
+        assertTrue(overview.contains("Before: John 1:1"))
+        assertTrue(overview.contains("After: John 1:3"))
+        assertTrue(overview.contains("REPEATED TERMS IN THIS BOOK"))
+    }
+
 }
