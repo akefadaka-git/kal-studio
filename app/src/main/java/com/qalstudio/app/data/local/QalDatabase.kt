@@ -180,14 +180,29 @@ interface BibleDao {
         JOIN bible_verses AS v ON v.id = bible_verse_search.rowid
         WHERE bible_verse_search MATCH :matchQuery
           AND v.translationId = :translationId
+          AND (:bookCode IS NULL OR v.bookCode = :bookCode)
         ORDER BY v.bookOrder, v.chapter, v.verseNumber
         LIMIT :limit
     """)
     suspend fun searchVerses(
         matchQuery: String,
         translationId: String,
-        limit: Int = 100
+        limit: Int = 100,
+        bookCode: String? = null
     ): List<BibleVerseEntity>
+
+    @Query("""
+        SELECT COUNT(*) FROM bible_verse_search
+        JOIN bible_verses AS v ON v.id = bible_verse_search.rowid
+        WHERE bible_verse_search MATCH :matchQuery
+          AND v.translationId = :translationId
+          AND (:bookCode IS NULL OR v.bookCode = :bookCode)
+    """)
+    suspend fun countSearchVerses(
+        matchQuery: String,
+        translationId: String,
+        bookCode: String? = null
+    ): Int
 }
 
 @Database(
