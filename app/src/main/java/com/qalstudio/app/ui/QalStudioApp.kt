@@ -98,7 +98,9 @@ fun QalStudioApp() {
                     WorkspaceDestination.BIBLE -> BibleScreen(
                         english = english,
                         modifier = Modifier.padding(padding),
-                        onExit = { selected = WorkspaceDestination.HOME.name }
+                        onExit = { selected = WorkspaceDestination.HOME.name },
+                        onToggleLanguage = { english = !english },
+                        onToggleTheme = { dark = !dark }
                     )
                     WorkspaceDestination.SERMON -> SermonScreen(english, Modifier.padding(padding))
                     WorkspaceDestination.RECORDING -> RecordingScreen(english, Modifier.padding(padding))
