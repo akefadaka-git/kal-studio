@@ -177,6 +177,9 @@ interface BibleDao {
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId ORDER BY bookOrder, chapter, verseNumber")
     suspend fun getVersesForTranslation(translationId: String): List<BibleVerseEntity>
 
+    @Query("SELECT * FROM bible_verses WHERE translationId = :translationId AND bookCode = :bookCode ORDER BY chapter, verseNumber")
+    suspend fun getVersesForBook(translationId: String, bookCode: String): List<BibleVerseEntity>
+
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId GROUP BY bookCode ORDER BY bookOrder")
     suspend fun getBooksForTranslation(translationId: String): List<BibleVerseEntity>
 
