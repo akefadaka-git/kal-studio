@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -82,19 +83,19 @@ fun BibleScreen(
     val translations by dao.observeAvailableTranslations().collectAsState(initial = emptyList())
     val bootstrap by BibleBootstrap.state.collectAsState()
     val scope = rememberCoroutineScope()
+    val localPrefs = remember { context.getSharedPreferences("qal_bible_reader", android.content.Context.MODE_PRIVATE) }
 
     var pageName by rememberSaveable { mutableStateOf(BiblePage.READER.name) }
     val page = runCatching { BiblePage.valueOf(pageName) }.getOrDefault(BiblePage.READER)
-    var translationId by rememberSaveable { mutableStateOf<String?>(null) }
+    var translationId by rememberSaveable { mutableStateOf(localPrefs.getString("last_read_translation_id", null)) }
     var books by remember { mutableStateOf<List<BibleBookSummary>>(emptyList()) }
     var chapters by remember { mutableStateOf<List<Int>>(emptyList()) }
     var verses by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
     var results by remember { mutableStateOf<List<BibleVerseEntity>>(emptyList()) }
-    var bookCode by rememberSaveable { mutableStateOf<String?>(null) }
-    var chapter by rememberSaveable { mutableIntStateOf(1) }
-    var verseTarget by rememberSaveable { mutableStateOf<Int?>(null) }
+    var bookCode by rememberSaveable { mutableStateOf(localPrefs.getString("last_read_book_code", null)) }
+    var chapter by rememberSaveable { mutableIntStateOf(localPrefs.getInt("last_read_chapter", 1).coerceAtLeast(1)) }
+    var verseTarget by rememberSaveable { mutableStateOf(localPrefs.getInt("last_read_verse", 0).takeIf { it > 0 }) }
     var pendingVerse by rememberSaveable { mutableStateOf<Int?>(null) }
-    val localPrefs = remember { context.getSharedPreferences("qal_bible_reader", android.content.Context.MODE_PRIVATE) }
     var query by rememberSaveable { mutableStateOf(localPrefs.getString("last_search", "").orEmpty()) }
     var searchModeName by rememberSaveable { mutableStateOf(localPrefs.getString("search_mode", BibleSearchMode.ALL_WORDS.name) ?: BibleSearchMode.ALL_WORDS.name) }
     val searchMode = runCatching { BibleSearchMode.valueOf(searchModeName) }.getOrDefault(BibleSearchMode.ALL_WORDS)
@@ -257,6 +258,23 @@ fun BibleScreen(
     }
     LaunchedEffect(fontSize, lineScale) {
         localPrefs.edit().putFloat("reader_font_size", fontSize).putFloat("reader_line_scale", lineScale).apply()
+    }
+    LaunchedEffect(listState, translationId, bookCode, chapter, verses) {
+        val id = translationId
+        val code = bookCode
+        if (id != null && code != null && verses.isNotEmpty()) {
+            snapshotFlow { listState.firstVisibleItemIndex }.collect { visibleIndex ->
+                val currentVerse = verses.getOrNull((visibleIndex - 1).coerceAtLeast(0)) ?: verses.first()
+                localPrefs.edit()
+                    .putString("last_read_translation_id", id)
+                    .putString("last_read_book_code", code)
+                    .putString("last_read_book_name", currentVerse.bookName)
+                    .putInt("last_read_chapter", chapter)
+                    .putInt("last_read_verse", currentVerse.verseNumber)
+                    .putLong("last_read_at", System.currentTimeMillis())
+                    .apply()
+            }
+        }
     }
     LaunchedEffect(verseTarget, verses) {
         val target = verseTarget ?: return@LaunchedEffect

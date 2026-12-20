@@ -170,6 +170,40 @@ jobs:
           assert len(english["verses"]) == 31098
           print("PASS: APK embeds Amharic {} and English WEBU {} verse records".format(len(payload["verses"]), len(english["verses"])))
           PY
+      - name: Verify APK identity, signature and checksum
+        run: |
+          set -euo pipefail
+          APK="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -print -quit)"
+          test -n "$APK"
+          APKANALYZER="$(find "$ANDROID_HOME" -type f -name apkanalyzer -print -quit)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$APKANALYZER"
+          test -x "$APKSIGNER"
+          APP_ID="$("$APKANALYZER" manifest application-id "$APK")"
+          VERSION_CODE="$("$APKANALYZER" manifest version-code "$APK")"
+          VERSION_NAME="$("$APKANALYZER" manifest version-name "$APK")"
+          test "$APP_ID" = "com.qalstudio.app"
+          test "$VERSION_CODE" = "3"
+          test "$VERSION_NAME" = "0.3.0"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "$RUNNER_TEMP/apk-signature.txt"
+          SHA256="$(sha256sum "$APK" | awk '{print $1}')"
+          {
+            echo "## APK identity"
+            echo "- Package: $APP_ID"
+            echo "- Version code: $VERSION_CODE"
+            echo "- Version name: $VERSION_NAME"
+            echo "- SHA-256: $SHA256"
+            echo '### Signing verification'
+            cat "$RUNNER_TEMP/apk-signature.txt"
+          } | tee "$RUNNER_TEMP/apk-identity.txt" >> "$GITHUB_STEP_SUMMARY"
+          cp "$RUNNER_TEMP/apk-identity.txt" apk-identity.txt
+      - name: Upload APK identity and signing evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: kal-studio-apk-identity
+          path: apk-identity.txt
+          if-no-files-found: error
+          retention-days: 14
       - run: gradle --no-daemon lint
       - run: gradle --no-daemon test
       - name: Upload JUnit unit-test reports

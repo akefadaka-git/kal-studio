@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -27,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +61,19 @@ private data class HomeModule(
 fun HomeScreen(english: Boolean, modifier: Modifier = Modifier, onNavigate: (String) -> Unit) {
     val context = LocalContext.current
     var dailyVerse by remember { mutableStateOf<BibleVerseEntity?>(null) }
+    val drafts by remember { QalDatabase.get(context).sermonDao().observeDrafts() }
+        .collectAsState(initial = emptyList())
+    val readerPreferences = remember { context.getSharedPreferences("qal_bible_reader", 0) }
+    val sermonPreferences = remember { context.getSharedPreferences("qal_sermon_workspace", 0) }
+    var lastReadReference by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) {
+        val book = readerPreferences.getString("last_read_book_name", "").orEmpty()
+        val chapter = readerPreferences.getInt("last_read_chapter", 0)
+        val verse = readerPreferences.getInt("last_read_verse", 0)
+        lastReadReference = if (book.isNotBlank() && chapter > 0) {
+            "$book $chapter" + if (verse > 0) ":$verse" else ""
+        } else ""
+    }
     LaunchedEffect(english) {
         dailyVerse = withContext(Dispatchers.IO) {
             val dao = QalDatabase.get(context).bibleDao()
@@ -136,6 +151,46 @@ fun HomeScreen(english: Boolean, modifier: Modifier = Modifier, onNavigate: (Str
                     }
                     OutlinedButton(onClick = { onNavigate("BIBLE") }) {
                         Text(if (english) "Open Bible reader" else "መጽሐፍ ቅዱስን ክፈት")
+                    }
+                }
+            }
+        }
+        if (lastReadReference.isNotBlank()) {
+            item {
+                Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        Text(if (english) "CONTINUE READING" else "ንባብዎን ይቀጥሉ",
+                            style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                        Text(lastReadReference, style = MaterialTheme.typography.titleMedium)
+                        OutlinedButton(onClick = { onNavigate("BIBLE") }) {
+                            Text(if (english) "Resume reading" else "ንባብን ቀጥል")
+                        }
+                    }
+                }
+            }
+        }
+        item {
+            Text(if (english) "RECENT SERMONS" else "የቅርብ ጊዜ ስብከቶች",
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        }
+        if (drafts.isEmpty()) {
+            item {
+                Card(Modifier.fillMaxWidth()) {
+                    Text(if (english) "Your saved sermon drafts will appear here." else "የተቀመጡ የስብከት ረቂቆችዎ እዚህ ይታያሉ።",
+                        Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        } else {
+            items(drafts.take(3)) { draft ->
+                Card(onClick = {
+                    sermonPreferences.edit().putString("open_draft_id", draft.id).apply()
+                    onNavigate("SERMON")
+                }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(draft.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(draft.passage.ifBlank { if (english) "Passage not set" else "ጥቅስ አልተመረጠም" },
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
                     }
                 }
             }

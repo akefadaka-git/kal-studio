@@ -177,7 +177,7 @@ object SermonStudyAssistant {
         } else {
             "ራስ-ሰር የመጽሐፍ አጠቃላይ ጥናት · ${book.bookName}\\n" +
                 "የተጫነው ጽሑፍ፦ ${book.chapterCount} ምዕራፎች · ${book.verseCount} የተመዘገቡ ቁጥሮች።\\n" +
-                "የክፍሉ አውድ፦\\n${contextLines.join("\\n")}\\n\\n" +
+                "የክፍሉ አውድ፦\\n${contextLines.joinToString("\\n")}\\n\\n" +
                 "በመጽሐፉ ውስጥ ተደጋጋሚ ቃላት (የጽሑፍ ምልክቶች፣ የትርጓሜ ውሳኔ አይደሉም)\\n$termsText\\n\\n" +
                 "የምዕራፎች ካርታ (የመጀመሪያ ቁጥር አጭር ክፍል)\\n$chapterText\\n\\n" +
                 "የገላጭ ጥናት ሂደት\\n" +
