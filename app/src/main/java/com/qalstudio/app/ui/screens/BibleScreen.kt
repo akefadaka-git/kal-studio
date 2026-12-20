@@ -189,14 +189,6 @@ fun BibleScreen(
     LaunchedEffect(fontSize, lineScale) {
         localPrefs.edit().putFloat("reader_font_size", fontSize).putFloat("reader_line_scale", lineScale).apply()
     }
-    BackHandler(enabled = true) {
-        when (page) {
-            BiblePage.READER -> onExit()
-            BiblePage.MODULES -> openPage(BiblePage.READER)
-            else -> openPage(BiblePage.MODULES)
-        }
-    }
-
     LaunchedEffect(verseTarget, verses) {
         val target = verseTarget ?: return@LaunchedEffect
         val index = verses.indexOfFirst { it.verseNumber == target }
@@ -210,6 +202,14 @@ fun BibleScreen(
 
     fun openPage(destination: BiblePage) {
         pageName = destination.name
+    }
+
+    BackHandler(enabled = true) {
+        when (page) {
+            BiblePage.READER -> onExit()
+            BiblePage.MODULES -> openPage(BiblePage.READER)
+            else -> openPage(BiblePage.MODULES)
+        }
     }
     fun chooseBook(book: BibleBookSummary) {
         bookCode = book.bookCode
