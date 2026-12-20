@@ -72,4 +72,36 @@ class QalDatabaseMigrationTest {
             }
         } finally { helper.close() }
     }
+
+    @Test
+    fun versionFourToFivePreservesExistingSermonOutlineAsEditableSection() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val config = SupportSQLiteOpenHelper.Configuration.builder(context).name(null)
+            .callback(object : SupportSQLiteOpenHelper.Callback(4) {
+                override fun onCreate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                    db.execSQL("CREATE TABLE sermon_drafts (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, passage TEXT NOT NULL, outline TEXT NOT NULL, createdAt INTEGER NOT NULL, updatedAt INTEGER NOT NULL)")
+                    db.execSQL("INSERT INTO sermon_drafts VALUES ('draft-1', 'Grace', 'Ephesians 2:8-10', 'Main idea: Saved by grace', 100, 200)")
+                }
+                override fun onUpgrade(db: androidx.sqlite.db.SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+            }).build()
+        val helper = FrameworkSQLiteOpenHelperFactory().create(config)
+        try {
+            val db = helper.writableDatabase
+            QalDatabase.MIGRATION_4_5.migrate(db)
+            db.query("SELECT draftId, sectionKey, title, content, origin, sortOrder, updatedAt FROM sermon_draft_sections").use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertEquals("draft-1", cursor.getString(0))
+                assertEquals("LEGACY_OUTLINE", cursor.getString(1))
+                assertEquals("Previous sermon outline", cursor.getString(2))
+                assertEquals("Main idea: Saved by grace", cursor.getString(3))
+                assertEquals("USER", cursor.getString(4))
+                assertEquals(0, cursor.getInt(5))
+                assertEquals(200L, cursor.getLong(6))
+            }
+        } finally {
+            helper.close()
+        }
+    }
+
 }
