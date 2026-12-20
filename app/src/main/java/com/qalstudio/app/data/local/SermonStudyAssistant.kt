@@ -112,28 +112,78 @@ object SermonStudyAssistant {
             }
         }
 
-    fun bookContext(book: BibleBookSummary, passage: ResolvedSermonPassage, english: Boolean): String =
-        if (english) {
-            "BOOK: ${book.bookName}\n" +
-                "Corpus structure: ${book.chapterCount} chapters · ${book.verseCount} indexed verses in this installed edition.\n" +
-                "SELECTED TEXT: ${passage.reference()}\n\n" +
-                "BOOK EXPOSITION WORKSHEET\n" +
-                "1. Read the whole book and identify its literary flow.\n" +
-                "2. Observe the original audience and situation from the text.\n" +
-                "3. Trace the book's repeated themes and key words.\n" +
-                "4. Locate this passage in the argument or narrative.\n" +
-                "5. Explain how the passage contributes to the book's central message.\n\n" +
-                "Historical authorship and date are not asserted unless a verified offline reference is available."
-        } else {
-            "መጽሐፍ፦ ${book.bookName}\n" +
-                "የተጫነው የጽሑፍ መዋቅር፦ ${book.chapterCount} ምዕራፎች · ${book.verseCount} የተመዘገቡ ቁጥሮች።\n" +
-                "የተመረጠው ክፍል፦ ${passage.reference()}\n\n" +
-                "የመጽሐፍ ገላጭ ጥናት መመሪያ\n" +
-                "1. መጽሐፉን ሙሉ በሙሉ አንብበው የሐሳቡን ፍሰት ይለዩ።\n" +
-                "2. ከጽሑፉ በመነሳት ተቀባዮቹንና ሁኔታውን ይመርምሩ።\n" +
-                "3. ተደጋጋሚ ጭብጦችንና ቁልፍ ቃላትን ይከታተሉ።\n" +
-                "4. ይህ ክፍል በመጽሐፉ ትረካ ወይም ክርክር ውስጥ ያለውን ቦታ ይለዩ።\n" +
-                "5. ክፍሉ ለመጽሐፉ ዋና መልእክት ያለውን አስተዋፅኦ ያብራሩ።\n\n" +
-                "የተረጋገጠ የመረጃ ምንጭ ካልተጫነ የጸሐፊና የቀን መረጃ አይገመትም።"
+    fun bookContext(
+        book: BibleBookSummary,
+        passage: ResolvedSermonPassage,
+        english: Boolean,
+        bookVerses: List<BibleVerseEntity>,
+        selectedVerses: List<BibleVerseEntity>
+    ): String {
+        val allText = bookVerses.joinToString(" ") { it.text }
+        val stopWords = if (english) setOf(
+            "the", "and", "for", "that", "with", "you", "your", "his", "her", "they", "them",
+            "was", "were", "are", "is", "of", "to", "in", "on", "as", "at", "by", "from",
+            "he", "she", "it", "we", "our", "be", "not", "but", "this", "which", "who",
+            "will", "shall", "have", "has", "had", "unto", "their", "there", "then"
+        ) else setOf(
+            "እና", "የ", "ነው", "ናቸው", "ከ", "ለ", "በ", "ወደ", "ላይ", "ይህ", "ይህን",
+            "እርሱ", "እሷ", "እነርሱ", "እንዲሁ", "ውስጥ", "ስለ", "ግን", "ወይም", "አንድ"
+        )
+        val frequentTerms = Regex("[\\p{L}\\p{N}]{2,}")
+            .findAll(allText.lowercase())
+            .map { it.value }
+            .filter { it !in stopWords }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .sortedByDescending { it.value }
+            .take(10)
+            .map { "${it.key} (${it.value})" }
+        val chapterMap = bookVerses.groupBy { it.chapter }.toSortedMap().map { (chapter, verses) ->
+            val first = verses.firstOrNull()?.text.orEmpty().replace(Regex("\\s+"), " ").take(105)
+            if (english) "Chapter $chapter · ${verses.size} verses — $first"
+            else "ምዕራፍ $chapter · ${verses.size} ቁጥሮች — $first"
         }
+        val firstIndex = bookVerses.indexOfFirst { it.id == selectedVerses.firstOrNull()?.id }
+        val previous = if (firstIndex > 0) bookVerses[firstIndex - 1] else null
+        val lastId = selectedVerses.lastOrNull()?.id
+        val lastIndex = bookVerses.indexOfFirst { it.id == lastId }
+        val next = if (lastIndex >= 0 && lastIndex < bookVerses.lastIndex) bookVerses[lastIndex + 1] else null
+        val contextLines = buildList {
+            if (previous != null) add("Before: ${previous.bookName} ${previous.chapter}:${previous.verseNumber} — ${previous.text}")
+            add("Selected: ${passage.reference()} — ${selectedVerses.size} verses")
+            if (next != null) add("After: ${next.bookName} ${next.chapter}:${next.verseNumber} — ${next.text}")
+        }
+        val termsText = if (frequentTerms.isEmpty()) {
+            if (english) "No repeated terms could be extracted from this corpus." else "ከዚህ ጽሑፍ ተደጋጋሚ ቃላት ማውጣት አልተቻለም።"
+        } else frequentTerms.joinToString(", ")
+        val chapterText = chapterMap.joinToString("\\n")
+        return if (english) {
+            "AUTOMATIC BOOK OVERVIEW · ${book.bookName}\\n" +
+                "Installed corpus: ${book.chapterCount} chapters · ${book.verseCount} indexed verses.\\n" +
+                "Passage position:\\n${contextLines.joinToString("\\n")}\\n\\n" +
+                "REPEATED TERMS IN THIS BOOK (frequency cues, not a theological conclusion)\\n$termsText\\n\\n" +
+                "CHAPTER MAP (first-verse excerpts)\\n$chapterText\\n\\n" +
+                "EXPOSITORY WORKFLOW\\n" +
+                "1. Read the whole book and identify its literary flow.\\n" +
+                "2. Observe the original audience and situation from the text.\\n" +
+                "3. Trace repeated themes and key words across chapters.\\n" +
+                "4. Locate the selected passage in the argument or narrative.\\n" +
+                "5. Explain how the selected passage contributes to the book's message.\\n\\n" +
+                "This is a text-derived study aid generated offline from the installed edition, not a scholarly commentary. Historical authorship and dates are not asserted without a verified reference."
+        } else {
+            "ራስ-ሰር የመጽሐፍ አጠቃላይ ጥናት · ${book.bookName}\\n" +
+                "የተጫነው ጽሑፍ፦ ${book.chapterCount} ምዕራፎች · ${book.verseCount} የተመዘገቡ ቁጥሮች።\\n" +
+                "የክፍሉ አውድ፦\\n${contextLines.join("\\n")}\\n\\n" +
+                "በመጽሐፉ ውስጥ ተደጋጋሚ ቃላት (የጽሑፍ ምልክቶች፣ የትርጓሜ ውሳኔ አይደሉም)\\n$termsText\\n\\n" +
+                "የምዕራፎች ካርታ (የመጀመሪያ ቁጥር አጭር ክፍል)\\n$chapterText\\n\\n" +
+                "የገላጭ ጥናት ሂደት\\n" +
+                "1. መጽሐፉን ሙሉ በሙሉ አንብበው የሐሳቡን ፍሰት ይለዩ።\\n" +
+                "2. ተቀባዮቹንና ሁኔታውን ከጽሑፉ ይመርምሩ።\\n" +
+                "3. ተደጋጋሚ ጭብጦችንና ቁልፍ ቃላትን በምዕራፎች ይከታተሉ።\\n" +
+                "4. የተመረጠው ክፍል በመጽሐፉ ትረካ ወይም ክርክር ውስጥ ያለውን ቦታ ይለዩ።\\n" +
+                "5. ክፍሉ ለመጽሐፉ መልእክት ያለውን አስተዋፅኦ ያብራሩ።\\n\\n" +
+                "ይህ ከተጫነው የመጽሐፍ ቅዱስ ጽሑፍ በመነሳት ከመስመር ውጭ የተዘጋጀ የጥናት እገዛ ነው፤ የምሁራን ትችት አይደለም። የተረጋገጠ ምንጭ ከሌለ የጸሐፊና የቀን መረጃ አይገመትም።"
+        }
+    }
 }
