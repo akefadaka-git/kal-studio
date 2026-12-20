@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,7 @@ import com.qalstudio.app.ui.screens.RecordingScreen
 import com.qalstudio.app.ui.screens.SermonScreen
 import com.qalstudio.app.ui.theme.QalTheme
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QalStudioApp() {
     var selected by rememberSaveable { mutableStateOf(WorkspaceDestination.HOME.name) }
