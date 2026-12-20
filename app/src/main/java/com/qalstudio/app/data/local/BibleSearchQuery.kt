@@ -14,9 +14,11 @@ object BibleSearchQuery {
             BibleSearchMode.ALL_WORDS -> terms.distinct().joinToString(" AND ")
             BibleSearchMode.ANY_WORD -> terms.distinct().joinToString(" OR ")
             BibleSearchMode.EXACT_PHRASE -> "\""+terms.joinToString(" ")+"\""
-            BibleSearchMode.PREFIX -> terms.distinct().mapIndexed { index, term ->
-                if (index == terms.lastIndex) "$term*" else term
-            }.joinToString(" AND ")
+            BibleSearchMode.PREFIX -> terms.distinct().let { unique ->
+                unique.mapIndexed { index, term ->
+                    if (index == unique.lastIndex) "$term*" else term
+                }.joinToString(" AND ")
+            }
         }
     }
 }
