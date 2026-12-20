@@ -250,6 +250,25 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
             }
         }
         item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (english) "SERMON APPROACH" else "የስብከት አቀራረብ",
+                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    sermonTemplateChoices.forEach { choice ->
+                        if (selectedTemplate == choice.key) {
+                            Button(onClick = { selectedTemplate = choice.key }) {
+                                Text(if (english) choice.en else choice.am)
+                            }
+                        } else {
+                            OutlinedButton(onClick = { selectedTemplate = choice.key }) {
+                                Text(if (english) choice.en else choice.am)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        item {
             EditorSectionCard(
                 title = if (english) "SELECTED SCRIPTURE" else "የተመረጠው ቅዱስ ጽሑፍ",
                 subtitle = if (english) "Exact verse text from the installed Bible edition" else "ከተጫነው የመጽሐፍ ቅዱስ ትርጉም የተወሰደ ትክክለኛ ጽሑፍ",
