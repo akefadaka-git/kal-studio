@@ -16,7 +16,7 @@ class BibleSearchQueryTest {
     }
 
     @Test fun exactPhrasePreservesWordOrder() {
-        assertEquals("\\"grace and peace\\"", BibleSearchQuery.toFtsExpression("grace and peace", BibleSearchMode.EXACT_PHRASE))
+        assertEquals("\"grace and peace\"", BibleSearchQuery.toFtsExpression("grace and peace", BibleSearchMode.EXACT_PHRASE))
     }
 
     @Test fun prefixExpandsOnlyTheFinalTerm() {
