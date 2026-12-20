@@ -8,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -204,3 +204,12 @@ jobs:
               raise SystemExit("FAIL: JUnit reports contain failed tests or errors")
           print("PASS: :app:testDebugUnitTest executed a non-zero number of tests with no failures")
           PY
+      - name: Publish installable candidate APK as a direct release asset
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: qal-studio-candidate-${{ github.sha }}
+          name: QAL Studio candidate ${{ github.sha }}
+          prerelease: true
+          draft: false
+          files: app/build/outputs/apk/debug/*.apk
