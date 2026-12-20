@@ -1,5 +1,6 @@
 package com.qalstudio.app.ui.screens
 
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -19,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qalstudio.app.data.local.BibleBookSummary
+import com.qalstudio.app.data.local.BibleSearchMode
+import com.qalstudio.app.data.local.BibleSearchQuery
 import com.qalstudio.app.data.local.BibleBootstrap
 import com.qalstudio.app.data.local.BibleBootstrapResult
 import com.qalstudio.app.data.local.BiblePackageImporter
@@ -30,6 +33,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 private val amharicBookNames = mapOf(
  "GEN" to "ዘፍጥረት","EXO" to "ዘፀአት","LEV" to "ዘሌዋውያን","NUM" to "ዘኍልቍ","DEU" to "ዘዳግም",
@@ -52,6 +57,16 @@ private fun bookTitle(book: BibleBookSummary, english: Boolean) =
     if (english) book.bookName else amharicBookNames[book.bookCode] ?: book.bookName
 
 private enum class BiblePage { READER, MODULES, NAVIGATOR, SEARCH, EDITIONS, SETTINGS }
+
+private data class SavedBibleSearch(val query: String, val mode: String, val scope: String, val translationId: String?)
+
+private val searchModes = listOf(BibleSearchMode.ALL_WORDS, BibleSearchMode.ANY_WORD, BibleSearchMode.EXACT_PHRASE, BibleSearchMode.PREFIX)
+private fun BibleSearchMode.label(english: Boolean) = when (this) {
+    BibleSearchMode.ALL_WORDS -> if (english) "All words" else "ሁሉም ቃላት"
+    BibleSearchMode.ANY_WORD -> if (english) "Any word" else "ማንኛውም ቃል"
+    BibleSearchMode.EXACT_PHRASE -> if (english) "Exact phrase" else "ትክክለኛ ሐረግ"
+    BibleSearchMode.PREFIX -> if (english) "Word prefix" else "የቃል መጀመሪያ"
+}
 
 @Composable
 fun BibleScreen(
@@ -78,9 +93,28 @@ fun BibleScreen(
     var chapter by rememberSaveable { mutableIntStateOf(1) }
     var verseTarget by rememberSaveable { mutableStateOf<Int?>(null) }
     var pendingVerse by rememberSaveable { mutableStateOf<Int?>(null) }
-    var query by rememberSaveable { mutableStateOf("") }
-    var fontSize by rememberSaveable { mutableFloatStateOf(19f) }
-    var lineScale by rememberSaveable { mutableFloatStateOf(1.55f) }
+    val localPrefs = remember { context.getSharedPreferences("qal_bible_reader", android.content.Context.MODE_PRIVATE) }
+    var query by rememberSaveable { mutableStateOf(localPrefs.getString("last_search", "").orEmpty()) }
+    var searchModeName by rememberSaveable { mutableStateOf(localPrefs.getString("search_mode", BibleSearchMode.ALL_WORDS.name) ?: BibleSearchMode.ALL_WORDS.name) }
+    val searchMode = runCatching { BibleSearchMode.valueOf(searchModeName) }.getOrDefault(BibleSearchMode.ALL_WORDS)
+    var searchScope by rememberSaveable { mutableStateOf(localPrefs.getString("search_scope", "ALL_BOOKS") ?: "ALL_BOOKS") }
+    var totalResults by remember { mutableIntStateOf(0) }
+    var searchDurationMs by remember { mutableLongStateOf(0L) }
+    var searchHistory by remember { mutableStateOf(runCatching {
+        val saved = JSONArray(localPrefs.getString("search_history", "[]"))
+        (0 until saved.length()).mapNotNull { index ->
+            val item = saved.optJSONObject(index) ?: return@mapNotNull null
+            val savedQuery = item.optString("query").trim()
+            if (savedQuery.isBlank()) null else SavedBibleSearch(
+                savedQuery,
+                item.optString("mode", BibleSearchMode.ALL_WORDS.name),
+                item.optString("scope", "ALL_BOOKS"),
+                item.optString("translationId").takeIf { it.isNotBlank() }
+            )
+        }.distinctBy { it.query.lowercase() }.take(12)
+    }.getOrDefault(emptyList())) }
+    var fontSize by rememberSaveable { mutableFloatStateOf(localPrefs.getFloat("reader_font_size", 19f)) }
+    var lineScale by rememberSaveable { mutableFloatStateOf(localPrefs.getFloat("reader_line_scale", 1.55f)) }
     var status by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
@@ -133,16 +167,48 @@ fun BibleScreen(
         verseTarget = pendingVerse?.takeIf { target -> verses.any { it.verseNumber == target } }
         pendingVerse = null
     }
-    LaunchedEffect(query, translationId, page) {
+    LaunchedEffect(query, translationId, page, searchModeName, searchScope, bookCode) {
         val id = translationId
         val term = query.trim()
-        if (page == BiblePage.SEARCH && id != null && term.isNotEmpty()) {
-            delay(250)
-            val match = "\"" + term.replace("\"", "").replace("*", "") + "\""
-            results = runCatching {
-                withContext(Dispatchers.IO) { dao.searchVerses(match, id) }
-            }.getOrDefault(emptyList())
-        } else if (term.isBlank()) results = emptyList()
+        val match = BibleSearchQuery.toFtsExpression(term, searchMode)
+        if (page == BiblePage.SEARCH && id != null && match != null) {
+            delay(350)
+            val started = System.nanoTime()
+            val scopeBook = if (searchScope == "CURRENT_BOOK") bookCode else null
+            val found = runCatching {
+                withContext(Dispatchers.IO) {
+                    val count = dao.countSearchVerses(match, id, scopeBook)
+                    count to dao.searchVerses(match, id, limit = 250, bookCode = scopeBook)
+                }
+            }
+            searchDurationMs = (System.nanoTime() - started) / 1_000_000L
+            if (found.isSuccess) {
+                totalResults = found.getOrThrow().first
+                results = found.getOrThrow().second
+                localPrefs.edit().putString("last_search", term).putString("search_mode", searchModeName)
+                    .putString("search_scope", searchScope).apply()
+                val savedSearch = SavedBibleSearch(term, searchModeName, searchScope, id)
+                searchHistory = (listOf(savedSearch) + searchHistory.filterNot { it.query.equals(term, true) }).take(12)
+                val historyJson = JSONArray().apply {
+                    searchHistory.forEach { entry ->
+                        put(JSONObject().put("query", entry.query).put("mode", entry.mode)
+                            .put("scope", entry.scope).put("translationId", entry.translationId ?: ""))
+                    }
+                }
+                localPrefs.edit().putString("search_history", historyJson.toString()).apply()
+            } else {
+                totalResults = 0
+                results = emptyList()
+                status = found.exceptionOrNull()?.message ?: "Search could not be completed."
+            }
+        } else if (term.isBlank() || match == null) {
+            results = emptyList()
+            totalResults = 0
+            searchDurationMs = 0L
+        }
+    }
+    LaunchedEffect(fontSize, lineScale) {
+        localPrefs.edit().putFloat("reader_font_size", fontSize).putFloat("reader_line_scale", lineScale).apply()
     }
     LaunchedEffect(verseTarget, verses) {
         val target = verseTarget ?: return@LaunchedEffect
@@ -150,6 +216,7 @@ fun BibleScreen(
         if (index >= 0) listState.animateScrollToItem(index + 1)
     }
 
+    val useEnglishBookNames = english || translations.firstOrNull { it.id == translationId }?.languageCode == "en"
     val selectedBook = books.firstOrNull { it.bookCode == bookCode }
     val bookIndex = books.indexOfFirst { it.bookCode == bookCode }
     val chapterCounts = books.map { it.chapterCount }
@@ -157,7 +224,14 @@ fun BibleScreen(
 
     fun openPage(destination: BiblePage) {
         pageName = destination.name
-        if (destination != BiblePage.SEARCH) query = ""
+    }
+
+    BackHandler(enabled = true) {
+        when (page) {
+            BiblePage.READER -> onExit()
+            BiblePage.MODULES -> openPage(BiblePage.READER)
+            else -> openPage(BiblePage.MODULES)
+        }
     }
     fun chooseBook(book: BibleBookSummary) {
         bookCode = book.bookCode
@@ -209,7 +283,7 @@ fun BibleScreen(
                             Text("⌂", style = MaterialTheme.typography.titleLarge)
                         }
                         Text(
-                            selectedBook?.let { bookTitle(it, english) } ?: if (english) "Bible" else "መጽሐፍ ቅዱስ",
+                            selectedBook?.let { bookTitle(it, useEnglishBookNames) } ?: if (english) "Bible" else "መጽሐፍ ቅዱስ",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
@@ -291,7 +365,7 @@ fun BibleScreen(
                     ) {
                         item {
                             Text(
-                                (selectedBook?.let { bookTitle(it, english) } ?: "") + " " + chapter,
+                                (selectedBook?.let { bookTitle(it, useEnglishBookNames) } ?: "") + " " + chapter,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(vertical = 10.dp)
@@ -359,12 +433,12 @@ fun BibleScreen(
                         item { Text(if (english) "OLD TESTAMENT · 39 BOOKS" else "ብሉይ ኪዳን · 39 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
                         items(ProtestantCanon66.books.filter { it.order <= 39 }, key = { it.code }) { canonical ->
                             val summary = books.firstOrNull { it.bookCode == canonical.code }
-                            BookNavigatorRow(canonical.code, canonical.name, summary, english) { summary?.let { chooseBook(it) } }
+                            BookNavigatorRow(canonical.code, canonical.name, summary, useEnglishBookNames) { summary?.let { chooseBook(it) } }
                         }
                         item { Text(if (english) "NEW TESTAMENT · 27 BOOKS" else "አዲስ ኪዳን · 27 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
                         items(ProtestantCanon66.books.filter { it.order > 39 }, key = { it.code }) { canonical ->
                             val summary = books.firstOrNull { it.bookCode == canonical.code }
-                            BookNavigatorRow(canonical.code, canonical.name, summary, english) { summary?.let { chooseBook(it) } }
+                            BookNavigatorRow(canonical.code, canonical.name, summary, useEnglishBookNames) { summary?.let { chooseBook(it) } }
                         }
                     }
                 }
@@ -380,8 +454,78 @@ fun BibleScreen(
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text(if (english) "Search words or phrases" else "ቃላትን ወይም ሐረጎችን ፈልግ") }
+                        label = { Text(if (english) "Search words or phrases" else "ቃላትን ወይም ሐረጎችን ፈልግ") },
+                        trailingIcon = {
+                            if (query.isNotEmpty()) TextButton(onClick = { query = ""; localPrefs.edit().remove("last_search").apply() }) {
+                                Text(if (english) "Clear" else "አጽዳ")
+                            }
+                        }
                     )
+                    var modeMenu by remember { mutableStateOf(false) }
+                    var scopeMenu by remember { mutableStateOf(false) }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { modeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(searchMode.label(english), maxLines = 1)
+                            }
+                            DropdownMenu(expanded = modeMenu, onDismissRequest = { modeMenu = false }) {
+                                searchModes.forEach { mode ->
+                                    DropdownMenuItem(text = { Text(mode.label(english)) }, onClick = {
+                                        searchModeName = mode.name
+                                        modeMenu = false
+                                    })
+                                }
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            OutlinedButton(onClick = { scopeMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(if (searchScope == "CURRENT_BOOK") (if (english) "This book" else "ይህ መጽሐፍ") else (if (english) "All books" else "ሁሉም መጻሕፍት"), maxLines = 1)
+                            }
+                            DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
+                                DropdownMenuItem(text = { Text(if (english) "All books" else "ሁሉም መጻሕፍት") }, onClick = { searchScope = "ALL_BOOKS"; scopeMenu = false })
+                                DropdownMenuItem(text = { Text(if (english) "Current book" else "ይህ መጽሐፍ") }, onClick = { searchScope = "CURRENT_BOOK"; scopeMenu = false })
+                            }
+                        }
+                    }
+                    if (query.isNotBlank()) {
+                        Text(
+                            if (english) "${totalResults} matches · showing ${results.size} · ${searchDurationMs} ms"
+                            else "${totalResults} ውጤቶች · ${results.size} ታይተዋል · ${searchDurationMs} ሚሴ",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    if (searchHistory.isNotEmpty()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(if (english) "Recent searches" else "የቅርብ ጊዜ ፍለጋዎች", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                            TextButton(onClick = {
+                                searchHistory = emptyList()
+                                localPrefs.edit().remove("search_history").apply()
+                            }) { Text(if (english) "Clear history" else "ታሪክ አጽዳ") }
+                        }
+                        searchHistory.take(5).forEach { savedSearch ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    query = savedSearch.query
+                                    searchModeName = savedSearch.mode
+                                    searchScope = savedSearch.scope
+                                    savedSearch.translationId?.let { translationId = it }
+                                }, modifier = Modifier.weight(1f)) {
+                                    Text(savedSearch.query, maxLines = 1)
+                                }
+                                TextButton(onClick = {
+                                    searchHistory = searchHistory.filterNot { it == savedSearch }
+                                    val historyJson = JSONArray().apply {
+                                        searchHistory.forEach { entry ->
+                                            put(JSONObject().put("query", entry.query).put("mode", entry.mode)
+                                                .put("scope", entry.scope).put("translationId", entry.translationId ?: ""))
+                                        }
+                                    }
+                                    localPrefs.edit().putString("search_history", historyJson.toString()).apply()
+                                }) { Text("×") }
+                            }
+                        }
+                    }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         items(results, key = { "result-" + it.id }) { result ->
                             Card(Modifier.fillMaxWidth().clickable {
@@ -395,14 +539,14 @@ fun BibleScreen(
                                 pageName = BiblePage.READER.name
                             }) {
                                 Column(Modifier.padding(12.dp)) {
-                                    val title = books.firstOrNull { it.bookCode == result.bookCode }?.let { bookTitle(it, english) } ?: result.bookName
+                                    val title = books.firstOrNull { it.bookCode == result.bookCode }?.let { bookTitle(it, useEnglishBookNames) } ?: result.bookName
                                     Text("$title ${result.chapter}:${result.verseNumber}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                     Text(result.text, maxLines = 4)
                                 }
                             }
                         }
                         if (query.isNotBlank() && results.isEmpty()) {
-                            item { Text(if (english) "No matching verses found." else "ተዛማጅ ጥቅሶች አልተገኙም።", modifier = Modifier.padding(12.dp)) }
+                            item { Text(if (english) "No matching verses found. Try another search mode or clear the book filter." else "ተዛማጅ ጥቅሶች አልተገኙም። የፍለጋ አይነቱን ወይም የመጽሐፍ ማጣሪያውን ይቀይሩ።", modifier = Modifier.padding(12.dp)) }
                         }
                     }
                 }
@@ -457,7 +601,16 @@ fun BibleScreen(
                     }
                     Text(if (english) "Text size" else "የጽሑፍ መጠን")
                     Text("${fontSize.toInt()} sp", style = MaterialTheme.typography.labelMedium)
-                    Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 15f..30f)
+                    Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 15f..30f, steps = 14)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf(16f, 19f, 22f, 26f).forEach { preset ->
+                            FilterChip(
+                                selected = fontSize.toInt() == preset.toInt(),
+                                onClick = { fontSize = preset },
+                                label = { Text(preset.toInt().toString()) }
+                            )
+                        }
+                    }
                     Text(if (english) "Line spacing" else "የመስመር ክፍተት")
                     Text(String.format(java.util.Locale.ROOT, "%.2f×", lineScale), style = MaterialTheme.typography.labelMedium)
                     Slider(value = lineScale, onValueChange = { lineScale = it }, valueRange = 1.2f..2.0f)

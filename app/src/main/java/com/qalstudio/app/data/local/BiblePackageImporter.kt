@@ -68,7 +68,21 @@ object TrustedBibleSourceRegistry {
     const val AMH_FULL_COMMIT = "e873238679d26668280f8ddf2d62046f8bbb79c4"
     const val AMH_FULL_REPOSITORY = "https://github.com/magna25/amharic-bible-json"
     const val AMH_FULL_README = "https://github.com/magna25/amharic-bible-json/blob/e873238679d26668280f8ddf2d62046f8bbb79c4/README.md"
+    const val ENG_WEBU_ID = "ENG_WEBU_66"
+    const val ENG_WEBU_COMMIT = "44ce9156b77649adf11c0bbcee89c1d80e2c1f1c"
+    const val ENG_WEBU_SOURCE = "https://raw.githubusercontent.com/ringletech/webu-open-bible/$ENG_WEBU_COMMIT/json/complete-bible.json"
+    const val ENG_WEBU_LICENSE = "https://ebible.org/find/details.php?id=engwebu"
     fun validate(meta: JSONObject) {
+        if (meta.optString("id") == ENG_WEBU_ID) {
+            require(meta.optString("languageCode") == "en") { "English WEBU corpus language mismatch." }
+            require(meta.optString("sourceArchive") == ENG_WEBU_SOURCE) { "Untrusted English WEBU source snapshot." }
+            require(meta.optString("licenseUrl") == ENG_WEBU_LICENSE) { "English WEBU rights URL is missing." }
+            require(meta.optString("publisher") == "eBible.org") { "English WEBU publisher mismatch." }
+            require(meta.optString("scope") == "Complete Bible — 66 books") { "English WEBU corpus scope mismatch." }
+            require(meta.optString("sourceArchiveSha256").matches(Regex("[a-fA-F0-9]{64}"))) { "English WEBU source digest is missing." }
+            require(meta.optString("licenseName").contains("Public Domain")) { "English WEBU public-domain status is missing." }
+            return
+        }
         if (meta.optString("id") == AMH_FULL_ID) {
             require(meta.optString("languageCode") == "am") { "Full Amharic corpus language mismatch." }
             require(meta.optString("sourceArchive").startsWith("$AMH_FULL_REPOSITORY/archive/$AMH_FULL_COMMIT")) { "Untrusted full Amharic source snapshot." }

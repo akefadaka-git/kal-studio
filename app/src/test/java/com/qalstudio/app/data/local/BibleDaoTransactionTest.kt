@@ -107,6 +107,19 @@ class BibleDaoTransactionTest {
     }
 
     @Test
+    fun installedVerseIsImmediatelySearchableThroughFullTextIndex() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(translation("ENG"), listOf(verse("ENG", 1, "Jesus loves the world")))
+            assertEquals(1, dao.countSearchVerses("Jesus", "ENG"))
+            assertEquals("Jesus loves the world", dao.searchVerses("Jesus", "ENG").single().text)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun replacingOneTranslationPreservesEveryOtherTranslation() = runBlocking {
         val db = database()
         try {
