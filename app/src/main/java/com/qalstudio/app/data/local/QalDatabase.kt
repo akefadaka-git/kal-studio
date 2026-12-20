@@ -11,12 +11,14 @@ import androidx.room.Index
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
+import androidx.room.RawQuery
 import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Transaction
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.flow.Flow
 
 @Entity(tableName = "sermon_drafts", indices = [Index("updatedAt")])
@@ -214,6 +216,10 @@ interface BibleDao {
 
     @Query("SELECT * FROM bible_verses WHERE translationId = :translationId ORDER BY bookOrder, chapter, verseNumber LIMIT 1 OFFSET :offset")
     suspend fun getVerseAtOffset(translationId: String, offset: Int): BibleVerseEntity?
+
+    /** Build/rebuild the FTS4 token index for every word in the installed Bible corpus. */
+    @RawQuery
+    suspend fun rebuildSearchIndex(query: SupportSQLiteQuery): Int
 
     @Query("""
         SELECT COUNT(*) FROM bible_verse_search
