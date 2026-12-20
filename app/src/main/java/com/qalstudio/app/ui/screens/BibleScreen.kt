@@ -67,6 +67,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
  var bookCode by remember { mutableStateOf<String?>(null) }
  var chapter by remember { mutableIntStateOf(1) }
  var verseTarget by remember { mutableStateOf<Int?>(null) }
+ var pendingVerse by remember { mutableStateOf<Int?>(null) }
  var navigator by remember { mutableStateOf(false) }
  var searchOpen by remember { mutableStateOf(false) }
  var query by remember { mutableStateOf("") }
@@ -116,7 +117,8 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
   verses = if (id == null || code == null) emptyList() else withContext(Dispatchers.IO) {
    dao.getChapterVerses(id, code, chapter)
   }
-  verseTarget = null
+  verseTarget = pendingVerse?.takeIf { target -> verses.any { it.verseNumber == target } }
+  pendingVerse = null
  }
  LaunchedEffect(query, translationId) {
   val id = translationId; val term = query.trim()
@@ -142,7 +144,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
  }
  fun previous() {
   if (chapterIndex > 0) chapter = chapters[chapterIndex - 1]
-  else if (bookIndex > 0) { bookCode = books[bookIndex - 1].bookCode; chapter = Int.MAX_VALUE }
+  else if (bookIndex > 0) { bookCode = books[bookIndex - 1].bookCode; chapter = books[bookIndex - 1].chapterCount }
   verseTarget = null
  }
  fun next() {
@@ -151,7 +153,6 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
   verseTarget = null
  }
  LaunchedEffect(bookCode, chapters) {
-  if (chapter == Int.MAX_VALUE && chapters.isNotEmpty()) chapter = chapters.last()
  }
 
  Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -269,7 +270,7 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
      items(results, key = { "search-" + it.id }) { result ->
       Card(Modifier.fillMaxWidth().clickable {
-       bookCode = result.bookCode; chapter = result.chapter; verseTarget = result.verseNumber
+       bookCode = result.bookCode; chapter = result.chapter; pendingVerse = result.verseNumber
        query = ""; searchOpen = false
       }) {
        Column(Modifier.padding(12.dp)) {
