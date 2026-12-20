@@ -192,6 +192,30 @@ interface BibleDao {
     ): List<BibleVerseEntity>
 
     @Query("""
+        SELECT v.* FROM bible_verses AS v
+        WHERE v.translationId = :translationId
+          AND (:bookCode IS NULL OR v.bookCode = :bookCode)
+          AND LOWER(v.text) LIKE '%' || LOWER(:searchText) || '%'
+        ORDER BY v.bookOrder, v.chapter, v.verseNumber
+        LIMIT :limit
+    """)
+    suspend fun searchVersesFallback(searchText: String, translationId: String, limit: Int = 100, bookCode: String? = null): List<BibleVerseEntity>
+
+    @Query("""
+        SELECT COUNT(*) FROM bible_verses AS v
+        WHERE v.translationId = :translationId
+          AND (:bookCode IS NULL OR v.bookCode = :bookCode)
+          AND LOWER(v.text) LIKE '%' || LOWER(:searchText) || '%'
+    """)
+    suspend fun countSearchVersesFallback(searchText: String, translationId: String, bookCode: String? = null): Int
+
+    @Query("SELECT COUNT(*) FROM bible_verses WHERE translationId = :translationId")
+    suspend fun countVerses(translationId: String): Int
+
+    @Query("SELECT * FROM bible_verses WHERE translationId = :translationId ORDER BY bookOrder, chapter, verseNumber LIMIT 1 OFFSET :offset")
+    suspend fun getVerseAtOffset(translationId: String, offset: Int): BibleVerseEntity?
+
+    @Query("""
         SELECT COUNT(*) FROM bible_verse_search
         JOIN bible_verses AS v ON v.id = bible_verse_search.rowid
         WHERE bible_verse_search MATCH :matchQuery

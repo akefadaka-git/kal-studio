@@ -177,14 +177,24 @@ fun BibleScreen(
             val scopeBook = if (searchScope == "CURRENT_BOOK") bookCode else null
             val found = runCatching {
                 withContext(Dispatchers.IO) {
-                    val count = dao.countSearchVerses(match, id, scopeBook)
-                    count to dao.searchVerses(match, id, limit = 250, bookCode = scopeBook)
+                    val indexedCount = runCatching { dao.countSearchVerses(match, id, scopeBook) }.getOrDefault(0)
+                    val indexedRows = if (indexedCount > 0) runCatching {
+                        dao.searchVerses(match, id, limit = 250, bookCode = scopeBook)
+                    }.getOrDefault(emptyList()) else emptyList()
+                    if (indexedRows.isNotEmpty()) indexedCount to indexedRows else {
+                        val fallbackCount = dao.countSearchVersesFallback(term, id, scopeBook)
+                        fallbackCount to dao.searchVersesFallback(term, id, limit = 250, bookCode = scopeBook)
+                    }
                 }
             }
             searchDurationMs = (System.nanoTime() - started) / 1_000_000L
             if (found.isSuccess) {
                 totalResults = found.getOrThrow().first
                 results = found.getOrThrow().second
+                status = if (results.isEmpty()) {
+                    if (english) "No matches for “$term”. Check the selected Bible edition or try a shorter word."
+                    else "“$term” አልተገኘም። የተመረጠውን ትርጉም ያረጋግጡ ወይም አጭር ቃል ይሞክሩ።"
+                } else ""
                 localPrefs.edit().putString("last_search", term).putString("search_mode", searchModeName)
                     .putString("search_scope", searchScope).apply()
                 val savedSearch = SavedBibleSearch(term, searchModeName, searchScope, id)
@@ -494,6 +504,9 @@ fun BibleScreen(
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
+                    }
+                    if (status.isNotBlank()) {
+                        Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (searchHistory.isNotEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
