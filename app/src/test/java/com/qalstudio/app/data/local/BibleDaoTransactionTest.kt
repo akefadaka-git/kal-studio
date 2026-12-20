@@ -107,6 +107,54 @@ class BibleDaoTransactionTest {
     }
 
     @Test
+    fun installedVerseIsImmediatelySearchableThroughFullTextIndex() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(translation("ENG"), listOf(verse("ENG", 1, "Jesus loves the world")))
+            assertEquals(1, dao.countSearchVerses("Jesus", "ENG"))
+            assertEquals("Jesus loves the world", dao.searchVerses("Jesus", "ENG").single().text)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun explicitIndexBuildIndexesEveryWordForFastSubsequentSearches() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(
+                translation("ENG"),
+                listOf(verse("ENG", 1, "Jesus loves the world with everlasting grace"))
+            )
+            dao.rebuildSearchIndex(
+                androidx.sqlite.db.SimpleSQLiteQuery(
+                    "INSERT INTO bible_verse_search(bible_verse_search) VALUES('rebuild')"
+                )
+            )
+            listOf("Jesus", "loves", "world", "everlasting", "grace").forEach { word ->
+                assertEquals("Expected the FTS token index to contain $word", 1, dao.countSearchVerses(word, "ENG"))
+            }
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
+    fun directTextFallbackFindsVerseWhenFtsIndexHasNoEntry() = runBlocking {
+        val db = database()
+        try {
+            val dao = db.bibleDao()
+            dao.installTranslation(translation("ENG"), listOf(verse("ENG", 1, "Jesus loves the world")))
+            assertEquals(1, dao.countSearchVersesFallback("Jesus", "ENG"))
+            assertEquals("Jesus loves the world", dao.searchVersesFallback("Jesus", "ENG").single().text)
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test
     fun replacingOneTranslationPreservesEveryOtherTranslation() = runBlocking {
         val db = database()
         try {
