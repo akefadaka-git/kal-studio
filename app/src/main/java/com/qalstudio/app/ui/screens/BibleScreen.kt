@@ -497,7 +497,10 @@ fun BibleScreen(
                         Spacer(Modifier.weight(1f))
                         Text(if (english) "Search Scripture" else "ቅዱስ መጽሐፍን ፈልግ", style = MaterialTheme.typography.titleLarge)
                     }
-                    OutlinedTextField(
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (english) "SEARCH THE BIBLE" else "መጽሐፍ ቅዱስን ፈልግ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
+                            OutlinedTextField(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
@@ -508,10 +511,15 @@ fun BibleScreen(
                                 Text(if (english) "Clear" else "አጽዳ")
                             }
                         }
-                    )
+                            )
+                        }
+                    }
                     var modeMenu by remember { mutableStateOf(false) }
                     var scopeMenu by remember { mutableStateOf(false) }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Card(Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(if (english) "SEARCH FILTERS" else "የፍለጋ ማጣሪያዎች", style = MaterialTheme.typography.labelLarge)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) {
                             OutlinedButton(onClick = { modeMenu = true }, modifier = Modifier.fillMaxWidth()) {
                                 Text(searchMode.label(english), maxLines = 1)
@@ -532,6 +540,7 @@ fun BibleScreen(
                             DropdownMenu(expanded = scopeMenu, onDismissRequest = { scopeMenu = false }) {
                                 DropdownMenuItem(text = { Text(if (english) "All books" else "ሁሉም መጻሕፍት") }, onClick = { searchScope = "ALL_BOOKS"; scopeMenu = false })
                                 DropdownMenuItem(text = { Text(if (english) "Current book" else "ይህ መጽሐፍ") }, onClick = { searchScope = "CURRENT_BOOK"; scopeMenu = false })
+                            }
                             }
                         }
                     }
