@@ -81,7 +81,7 @@ jobs:
       - name: Upload canon manifest and complete Bible editions
         uses: actions/upload-artifact@v4
         with:
-          name: qal-studio-canon-66-and-bible-editions
+          name: kal-studio-canon-66-and-bible-editions
           path: |
             docs/bible-canon-66.json
             app/src/main/assets/bibles/amh_full_66.json
@@ -98,7 +98,7 @@ jobs:
       - name: Download generated canon and complete Bible corpus
         uses: actions/download-artifact@v4
         with:
-          name: qal-studio-canon-66-and-bible-editions
+          name: kal-studio-canon-66-and-bible-editions
           path: .
       - name: Verify generated corpus before build
         run: |
@@ -144,7 +144,7 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: qal-studio-debug-apk
+          name: kal-studio-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 14
@@ -176,7 +176,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: qal-studio-junit-test-results
+          name: kal-studio-junit-test-results
           path: app/build/test-results/testDebugUnitTest/
           if-no-files-found: warn
           retention-days: 14
@@ -208,8 +208,8 @@ jobs:
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: qal-studio-candidate-${{ github.sha }}
-          name: QAL Studio candidate ${{ github.sha }}
+          tag_name: kal-studio-candidate-${{ github.sha }}
+          name: Kal Studio candidate ${{ github.sha }}
           prerelease: true
           draft: false
           files: app/build/outputs/apk/debug/*.apk
