@@ -34,6 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONObject
 
 private val amharicBookNames = mapOf(
  "GEN" to "ዘፍጥረት","EXO" to "ዘፀአት","LEV" to "ዘሌዋውያን","NUM" to "ዘኍልቍ","DEU" to "ዘዳግም",
@@ -56,6 +57,8 @@ private fun bookTitle(book: BibleBookSummary, english: Boolean) =
     if (english) book.bookName else amharicBookNames[book.bookCode] ?: book.bookName
 
 private enum class BiblePage { READER, MODULES, NAVIGATOR, SEARCH, EDITIONS, SETTINGS }
+
+private data class SavedBibleSearch(val query: String, val mode: String, val scope: String, val translationId: String?)
 
 private val searchModes = listOf(BibleSearchMode.ALL_WORDS, BibleSearchMode.ANY_WORD, BibleSearchMode.EXACT_PHRASE, BibleSearchMode.PREFIX)
 private fun BibleSearchMode.label(english: Boolean) = when (this) {
@@ -99,7 +102,16 @@ fun BibleScreen(
     var searchDurationMs by remember { mutableLongStateOf(0L) }
     var searchHistory by remember { mutableStateOf(runCatching {
         val saved = JSONArray(localPrefs.getString("search_history", "[]"))
-        (0 until saved.length()).map { saved.getString(it) }.distinct().take(12)
+        (0 until saved.length()).mapNotNull { index ->
+            val item = saved.optJSONObject(index) ?: return@mapNotNull null
+            val savedQuery = item.optString("query").trim()
+            if (savedQuery.isBlank()) null else SavedBibleSearch(
+                savedQuery,
+                item.optString("mode", BibleSearchMode.ALL_WORDS.name),
+                item.optString("scope", "ALL_BOOKS"),
+                item.optString("translationId").takeIf { it.isNotBlank() }
+            )
+        }.distinctBy { it.query.lowercase() }.take(12)
     }.getOrDefault(emptyList())) }
     var fontSize by rememberSaveable { mutableFloatStateOf(localPrefs.getFloat("reader_font_size", 19f)) }
     var lineScale by rememberSaveable { mutableFloatStateOf(localPrefs.getFloat("reader_line_scale", 1.55f)) }
@@ -175,8 +187,15 @@ fun BibleScreen(
                 results = found.getOrThrow().second
                 localPrefs.edit().putString("last_search", term).putString("search_mode", searchModeName)
                     .putString("search_scope", searchScope).apply()
-                searchHistory = (listOf(term) + searchHistory.filterNot { it.equals(term, true) }).take(12)
-                localPrefs.edit().putString("search_history", JSONArray(searchHistory).toString()).apply()
+                val savedSearch = SavedBibleSearch(term, searchModeName, searchScope, id)
+                searchHistory = (listOf(savedSearch) + searchHistory.filterNot { it.query.equals(term, true) }).take(12)
+                val historyJson = JSONArray().apply {
+                    searchHistory.forEach { entry ->
+                        put(JSONObject().put("query", entry.query).put("mode", entry.mode)
+                            .put("scope", entry.scope).put("translationId", entry.translationId ?: ""))
+                    }
+                }
+                localPrefs.edit().putString("search_history", historyJson.toString()).apply()
             } else {
                 totalResults = 0
                 results = emptyList()
@@ -483,14 +502,25 @@ fun BibleScreen(
                                 localPrefs.edit().remove("search_history").apply()
                             }) { Text(if (english) "Clear history" else "ታሪክ አጽዳ") }
                         }
-                        searchHistory.take(5).forEach { savedQuery ->
+                        searchHistory.take(5).forEach { savedSearch ->
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                TextButton(onClick = { query = savedQuery }, modifier = Modifier.weight(1f)) {
-                                    Text(savedQuery, maxLines = 1)
+                                TextButton(onClick = {
+                                    query = savedSearch.query
+                                    searchModeName = savedSearch.mode
+                                    searchScope = savedSearch.scope
+                                    savedSearch.translationId?.let { translationId = it }
+                                }, modifier = Modifier.weight(1f)) {
+                                    Text(savedSearch.query, maxLines = 1)
                                 }
                                 TextButton(onClick = {
-                                    searchHistory = searchHistory.filterNot { it == savedQuery }
-                                    localPrefs.edit().putString("search_history", JSONArray(searchHistory).toString()).apply()
+                                    searchHistory = searchHistory.filterNot { it == savedSearch }
+                                    val historyJson = JSONArray().apply {
+                                        searchHistory.forEach { entry ->
+                                            put(JSONObject().put("query", entry.query).put("mode", entry.mode)
+                                                .put("scope", entry.scope).put("translationId", entry.translationId ?: ""))
+                                        }
+                                    }
+                                    localPrefs.edit().putString("search_history", historyJson.toString()).apply()
                                 }) { Text("×") }
                             }
                         }
