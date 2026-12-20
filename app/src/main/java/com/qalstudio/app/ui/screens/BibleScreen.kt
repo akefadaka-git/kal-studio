@@ -23,6 +23,7 @@ import com.qalstudio.app.data.local.BibleBootstrap
 import com.qalstudio.app.data.local.BibleBootstrapResult
 import com.qalstudio.app.data.local.BiblePackageImporter
 import com.qalstudio.app.data.local.BibleVerseEntity
+import com.qalstudio.app.data.local.ProtestantCanon66
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.data.local.TrustedBibleSourceRegistry
 import kotlinx.coroutines.Dispatchers
@@ -356,12 +357,14 @@ fun BibleScreen(
                     }
                     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         item { Text(if (english) "OLD TESTAMENT · 39 BOOKS" else "ብሉይ ኪዳን · 39 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
-                        items(books.filter { it.bookOrder <= 39 }, key = { it.bookCode }) { book ->
-                            BookNavigatorRow(book, english, onClick = { chooseBook(book) })
+                        items(ProtestantCanon66.books.filter { it.order <= 39 }, key = { it.code }) { canonical ->
+                            val summary = books.firstOrNull { it.bookCode == canonical.code }
+                            BookNavigatorRow(canonical.code, canonical.name, summary, english) { summary?.let { chooseBook(it) } }
                         }
                         item { Text(if (english) "NEW TESTAMENT · 27 BOOKS" else "አዲስ ኪዳን · 27 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
-                        items(books.filter { it.bookOrder > 39 }, key = { it.bookCode }) { book ->
-                            BookNavigatorRow(book, english, onClick = { chooseBook(book) })
+                        items(ProtestantCanon66.books.filter { it.order > 39 }, key = { it.code }) { canonical ->
+                            val summary = books.firstOrNull { it.bookCode == canonical.code }
+                            BookNavigatorRow(canonical.code, canonical.name, summary, english) { summary?.let { chooseBook(it) } }
                         }
                     }
                 }
@@ -493,22 +496,22 @@ fun BibleScreen(
 }
 
 @Composable
-private fun BookNavigatorRow(book: BibleBookSummary, english: Boolean, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(
-            Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+private fun BookNavigatorRow(code: String, canonicalName: String, summary: BibleBookSummary?, english: Boolean, onClick: () -> Unit) {
+    val title = if (english) canonicalName else amharicBookNames[code] ?: canonicalName
+    Card(Modifier.fillMaxWidth().clickable(enabled = summary != null, onClick = onClick)) {
+        Row(Modifier.padding(horizontal = 14.dp, vertical = 11.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(bookTitle(book, english), style = MaterialTheme.typography.titleMedium)
-                Text(
-                    if (english) "${book.chapterCount} chapters · ${book.verseCount} verses"
-                    else "${book.chapterCount} ምዕራፎች · ${book.verseCount} ጥቅሶች",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                val detail = if (summary == null) {
+                    if (english) "Not included in this edition" else "በዚህ ትርጉም ውስጥ አልተካተተም"
+                } else if (english) {
+                    "${summary.chapterCount} chapters · ${summary.verseCount} verses"
+                } else {
+                    "${summary.chapterCount} ምዕራፎች · ${summary.verseCount} ጥቅሶች"
+                }
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
+            if (summary != null) Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
         }
     }
 }
