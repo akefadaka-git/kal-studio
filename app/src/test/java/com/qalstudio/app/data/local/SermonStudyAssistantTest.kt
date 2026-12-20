@@ -60,4 +60,14 @@ class SermonStudyAssistantTest {
         assertTrue(overview.contains("REPEATED TERMS IN THIS BOOK"))
     }
 
+
+    @Test
+    fun preservesSingleVerseAndWholeChapterReferenceFormatting() {
+        val singleVerse = SermonStudyAssistant.resolveReference("John 3:16", listOf(john))
+        assertEquals("John 3:16", singleVerse!!.reference())
+        val wholeChapter = SermonStudyAssistant.resolveReference("John 3", listOf(john))
+        assertEquals("John 3", wholeChapter!!.reference())
+        assertTrue(wholeChapter.wholeChapter)
+    }
+
 }
