@@ -25,6 +25,18 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
+import com.qalstudio.app.data.local.BibleVerseEntity
+import com.qalstudio.app.data.local.QalDatabase
+import com.qalstudio.app.data.local.TrustedBibleSourceRegistry
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -38,6 +50,21 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     onNavigate: (String) -> Unit
 ) {
+    val context = LocalContext.current
+    var dailyVerse by remember { mutableStateOf<BibleVerseEntity?>(null) }
+    LaunchedEffect(english) {
+        dailyVerse = withContext(Dispatchers.IO) {
+            val dao = QalDatabase.get(context).bibleDao()
+            val preferredId = if (english) TrustedBibleSourceRegistry.ENG_WEBU_ID else TrustedBibleSourceRegistry.AMH_FULL_ID
+            val selected = dao.getTranslation(preferredId)?.id
+                ?: dao.observeAvailableTranslations().first().firstOrNull()?.id
+            if (selected == null) null else {
+                val count = dao.countVerses(selected)
+                if (count == 0) null else dao.getVerseAtOffset(selected, (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_YEAR) - 1) % count)
+            }
+        }
+    }
+
     val actions = listOf(
         QuickAction("መጽሐፍ ቅዱስ", "Bible", "አንብብ እና አጥና", "Read and study", Icons.Default.Book, "BIBLE"),
         QuickAction("ስብከት አዘጋጅ", "Prepare sermon", "ሐሳብህን አደራጅ", "Build your message", Icons.Default.NoteAlt, "SERMON"),
@@ -51,7 +78,7 @@ fun HomeScreen(
     ) {
         Spacer(Modifier.height(4.dp))
         Text(
-            if (english) "Welcome to QAL Studio" else "ወደ ቃል ስቱዲዮ እንኳን በደህና መጡ",
+            if (english) "Welcome to Kal Studio" else "ወደ ቃል ስቱዲዮ እንኳን በደህና መጡ",
             style = MaterialTheme.typography.headlineSmall
         )
         Text(
@@ -59,6 +86,25 @@ fun HomeScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        Text(
+            if (english) "We’re glad you’re here. Spend a moment with Scripture, then prepare and share the message you’ve been given."
+            else "ወደ ቃል ስቱዲዮ በደህና መጡ። ከቃሉ ጋር ጊዜ ያሳልፉ፤ የተማሩትንም መልእክት በጥራት ያዘጋጁና ያካፍሉ።",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Card(shape = RoundedCornerShape(20.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(if (english) "VERSE OF THE DAY" else "የዕለቱ ጥቅስ", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+                if (dailyVerse == null) {
+                    Text(if (english) "Your daily verse will appear when a Bible edition is ready." else "የመጽሐፍ ቅዱስ ትርጉም ሲዘጋጅ የዕለቱ ጥቅስ ይታያል።", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Text(dailyVerse!!.text, style = MaterialTheme.typography.bodyLarge)
+                    Text("${dailyVerse!!.bookName} ${dailyVerse!!.chapter}:${dailyVerse!!.verseNumber}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.secondary)
+                }
+            }
+        }
 
         Card(
             shape = RoundedCornerShape(24.dp),

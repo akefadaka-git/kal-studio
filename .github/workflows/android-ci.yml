@@ -2,13 +2,13 @@ name: Android CI
 
 on:
   push:
-    branches: [main, "feat/**"]
+    branches: [main, "feat/**", "fix/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "feat/**"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-ci-${{ github.ref }}
@@ -68,13 +68,24 @@ jobs:
           SOURCE_DIR="$RUNNER_TEMP/amharic-source/amharic-bible-json-e873238679d26668280f8ddf2d62046f8bbb79c4"
           ARCHIVE_SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/amharic-full.sha256")"
           python3 scripts/package_amh_full.py --manifest docs/bible-canon-66.json --source-dir "$SOURCE_DIR" --archive-sha256 "$ARCHIVE_SHA" --output app/src/main/assets/bibles/amh_full_66.json
-      - name: Upload canon manifest and complete Amharic Bible
+      - name: Test English WEBU package builder
+        run: python3 -m unittest discover -s scripts -p 'test_package_webu.py' -v
+      - name: Download pinned public-domain English WEBU source
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 https://raw.githubusercontent.com/ringletech/webu-open-bible/44ce9156b77649adf11c0bbcee89c1d80e2c1f1c/json/complete-bible.json --output "$RUNNER_TEMP/eng-webu-complete.json"
+          sha256sum "$RUNNER_TEMP/eng-webu-complete.json" | tee "$RUNNER_TEMP/eng-webu.sha256"
+      - name: Package complete English WEBU Bible
+        run: |
+          SOURCE_SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/eng-webu.sha256")"
+          python3 scripts/package_webu.py --manifest docs/bible-canon-66.json --source-json "$RUNNER_TEMP/eng-webu-complete.json" --source-sha256 "$SOURCE_SHA" --output app/src/main/assets/bibles/eng_webu_66.json
+      - name: Upload canon manifest and complete Bible editions
         uses: actions/upload-artifact@v4
         with:
-          name: qal-studio-canon-66-and-amh-full
+          name: qal-studio-canon-66-and-bible-editions
           path: |
             docs/bible-canon-66.json
             app/src/main/assets/bibles/amh_full_66.json
+            app/src/main/assets/bibles/eng_webu_66.json
           if-no-files-found: error
           retention-days: 14
 
@@ -87,7 +98,7 @@ jobs:
       - name: Download generated canon and complete Bible corpus
         uses: actions/download-artifact@v4
         with:
-          name: qal-studio-canon-66-and-amh-full
+          name: qal-studio-canon-66-and-bible-editions
           path: .
       - name: Verify generated corpus before build
         run: |
@@ -105,7 +116,15 @@ jobs:
           assert len(data["verses"]) >= 30000
           assert all(v["text"].strip() for v in data["verses"])
           assert data["translation"]["sourceArchiveSha256"]
-          print(f"PASS: {p} contains 66 books and {len(data['verses'])} verse records")
+          en=Path("app/src/main/assets/bibles/eng_webu_66.json")
+          assert en.is_file() and en.stat().st_size > 0, "Generated English WEBU Bible asset missing"
+          english=json.loads(en.read_text(encoding="utf-8"))
+          assert english["translation"]["id"] == "ENG_WEBU_66"
+          assert english["translation"]["languageCode"] == "en"
+          assert len({v["bookCode"] for v in english["verses"]}) == 66
+          assert len(english["verses"]) == 31098
+          assert english["translation"]["sourceArchiveSha256"]
+          print("PASS: Amharic {} verses; English WEBU {} verses".format(len(data["verses"]), len(english["verses"])))
           PY
       - uses: actions/setup-java@v4
         with:
@@ -138,12 +157,18 @@ jobs:
           assert apks, "Debug APK was not produced"
           with zipfile.ZipFile(apks[0]) as apk:
               name="assets/bibles/amh_full_66.json"
+              english_name="assets/bibles/eng_webu_66.json"
               assert name in apk.namelist(), f"{name} missing from APK"
+              assert english_name in apk.namelist(), f"{english_name} missing from APK"
               payload=json.loads(apk.read(name))
+              english=json.loads(apk.read(english_name))
           assert payload["translation"]["id"] == "AMH_FULL_MAGNA"
           assert len({v["bookCode"] for v in payload["verses"]}) == 66
           assert len(payload["verses"]) >= 30000
-          print(f"PASS: {apks[0]} embeds {name} with 66 books and {len(payload['verses'])} verse records")
+          assert english["translation"]["id"] == "ENG_WEBU_66"
+          assert len({v["bookCode"] for v in english["verses"]}) == 66
+          assert len(english["verses"]) == 31098
+          print("PASS: APK embeds Amharic {} and English WEBU {} verse records".format(len(payload["verses"]), len(english["verses"])))
           PY
       - run: gradle --no-daemon lint
       - run: gradle --no-daemon test
@@ -179,3 +204,12 @@ jobs:
               raise SystemExit("FAIL: JUnit reports contain failed tests or errors")
           print("PASS: :app:testDebugUnitTest executed a non-zero number of tests with no failures")
           PY
+      - name: Publish installable candidate APK as a direct release asset
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/heads/fix/')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: qal-studio-candidate-${{ github.sha }}
+          name: QAL Studio candidate ${{ github.sha }}
+          prerelease: true
+          draft: false
+          files: app/build/outputs/apk/debug/*.apk
