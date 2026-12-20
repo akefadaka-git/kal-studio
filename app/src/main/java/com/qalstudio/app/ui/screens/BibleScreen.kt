@@ -216,6 +216,7 @@ fun BibleScreen(
         if (index >= 0) listState.animateScrollToItem(index + 1)
     }
 
+    val useEnglishBookNames = english || translations.firstOrNull { it.id == translationId }?.languageCode == "en"
     val selectedBook = books.firstOrNull { it.bookCode == bookCode }
     val bookIndex = books.indexOfFirst { it.bookCode == bookCode }
     val chapterCounts = books.map { it.chapterCount }
@@ -282,7 +283,7 @@ fun BibleScreen(
                             Text("⌂", style = MaterialTheme.typography.titleLarge)
                         }
                         Text(
-                            selectedBook?.let { bookTitle(it, english) } ?: if (english) "Bible" else "መጽሐፍ ቅዱስ",
+                            selectedBook?.let { bookTitle(it, useEnglishBookNames) } ?: if (english) "Bible" else "መጽሐፍ ቅዱስ",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1
@@ -364,7 +365,7 @@ fun BibleScreen(
                     ) {
                         item {
                             Text(
-                                (selectedBook?.let { bookTitle(it, english) } ?: "") + " " + chapter,
+                                (selectedBook?.let { bookTitle(it, useEnglishBookNames) } ?: "") + " " + chapter,
                                 style = MaterialTheme.typography.titleLarge,
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(vertical = 10.dp)
@@ -432,12 +433,12 @@ fun BibleScreen(
                         item { Text(if (english) "OLD TESTAMENT · 39 BOOKS" else "ብሉይ ኪዳን · 39 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
                         items(ProtestantCanon66.books.filter { it.order <= 39 }, key = { it.code }) { canonical ->
                             val summary = books.firstOrNull { it.bookCode == canonical.code }
-                            BookNavigatorRow(canonical.code, canonical.name, summary, english) { summary?.let { chooseBook(it) } }
+                            BookNavigatorRow(canonical.code, canonical.name, summary, useEnglishBookNames) { summary?.let { chooseBook(it) } }
                         }
                         item { Text(if (english) "NEW TESTAMENT · 27 BOOKS" else "አዲስ ኪዳን · 27 መጻሕፍት", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp)) }
                         items(ProtestantCanon66.books.filter { it.order > 39 }, key = { it.code }) { canonical ->
                             val summary = books.firstOrNull { it.bookCode == canonical.code }
-                            BookNavigatorRow(canonical.code, canonical.name, summary, english) { summary?.let { chooseBook(it) } }
+                            BookNavigatorRow(canonical.code, canonical.name, summary, useEnglishBookNames) { summary?.let { chooseBook(it) } }
                         }
                     }
                 }
@@ -538,7 +539,7 @@ fun BibleScreen(
                                 pageName = BiblePage.READER.name
                             }) {
                                 Column(Modifier.padding(12.dp)) {
-                                    val title = books.firstOrNull { it.bookCode == result.bookCode }?.let { bookTitle(it, english) } ?: result.bookName
+                                    val title = books.firstOrNull { it.bookCode == result.bookCode }?.let { bookTitle(it, useEnglishBookNames) } ?: result.bookName
                                     Text("$title ${result.chapter}:${result.verseNumber}", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                                     Text(result.text, maxLines = 4)
                                 }
