@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.compose.ui.unit.sp
 import com.qalstudio.app.data.local.BibleBookSummary
 import com.qalstudio.app.data.local.BibleSearchMode
@@ -116,6 +117,8 @@ fun BibleScreen(
     var fontSize by rememberSaveable { mutableFloatStateOf(localPrefs.getFloat("reader_font_size", 19f)) }
     var lineScale by rememberSaveable { mutableFloatStateOf(localPrefs.getFloat("reader_line_scale", 1.55f)) }
     var status by remember { mutableStateOf("") }
+    var isSearching by remember { mutableStateOf(false) }
+    var isIndexingSearch by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
 
     val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -172,12 +175,28 @@ fun BibleScreen(
         val term = query.trim()
         val match = BibleSearchQuery.toFtsExpression(term, searchMode)
         if (page == BiblePage.SEARCH && id != null && match != null) {
+            val indexKey = "bible_search_index_ready_$id"
+            val needsIndex = !localPrefs.getBoolean(indexKey, false)
+            isSearching = true
+            isIndexingSearch = needsIndex
+            status = if (needsIndex) {
+                if (english) "Preparing the word index for fast search…" else "ለፈጣን ፍለጋ የቃላት መዝገብ በማዘጋጀት ላይ…"
+            } else {
+                if (english) "Searching Scripture…" else "ቅዱስ መጽሐፍን በመፈለግ ላይ…"
+            }
             delay(350)
             val started = System.nanoTime()
             val scopeBook = if (searchScope == "CURRENT_BOOK") bookCode else null
             val found = runCatching {
                 withContext(Dispatchers.IO) {
-                    val indexedCount = runCatching { dao.countSearchVerses(match, id, scopeBook) }.getOrDefault(0)
+                    val indexReady = if (needsIndex) runCatching {
+                        dao.rebuildSearchIndex(SimpleSQLiteQuery("INSERT INTO bible_verse_search(bible_verse_search) VALUES('rebuild')"))
+                        true
+                    }.getOrDefault(false) else true
+                    if (indexReady) localPrefs.edit().putBoolean(indexKey, true).apply()
+                    val indexedCount = if (indexReady) runCatching {
+                        dao.countSearchVerses(match, id, scopeBook)
+                    }.getOrDefault(0) else 0
                     val indexedRows = if (indexedCount > 0) runCatching {
                         dao.searchVerses(match, id, limit = 250, bookCode = scopeBook)
                     }.getOrDefault(emptyList()) else emptyList()
@@ -202,6 +221,8 @@ fun BibleScreen(
                 }
             }
             searchDurationMs = (System.nanoTime() - started) / 1_000_000L
+            isSearching = false
+            isIndexingSearch = false
             if (found.isSuccess) {
                 totalResults = found.getOrThrow().first
                 results = found.getOrThrow().second
@@ -226,6 +247,9 @@ fun BibleScreen(
                 status = found.exceptionOrNull()?.message ?: "Search could not be completed."
             }
         } else if (term.isBlank() || match == null) {
+            isSearching = false
+            isIndexingSearch = false
+            status = ""
             results = emptyList()
             totalResults = 0
             searchDurationMs = 0L
@@ -511,7 +535,20 @@ fun BibleScreen(
                             }
                         }
                     }
-                    if (query.isNotBlank()) {
+                    if (isSearching) {
+                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                        Text(
+                            if (isIndexingSearch) {
+                                if (english) "Building a one-time full-text index of every word in this Bible edition. Search will be faster afterwards."
+                                else "በዚህ የመጽሐፍ ቅዱስ ትርጉም ያሉትን ሁሉንም ቃላት ለአንድ ጊዜ ፈጣን ፍለጋ በመዝገብ ላይ ነው። ከዚያ በኋላ ፍለጋው ፈጣን ይሆናል።"
+                            } else {
+                                if (english) "Searching the indexed Bible text…" else "በተዘጋጀው የቃላት መዝገብ ውስጥ በመፈለግ ላይ…"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                    }
+                    if (query.isNotBlank() && !isSearching) {
                         Text(
                             if (english) "${totalResults} matches · showing ${results.size} · ${searchDurationMs} ms"
                             else "${totalResults} ውጤቶች · ${results.size} ታይተዋል · ${searchDurationMs} ሚሴ",
@@ -519,7 +556,7 @@ fun BibleScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    if (status.isNotBlank()) {
+                    if (status.isNotBlank() && !isSearching) {
                         Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                     }
                     if (searchHistory.isNotEmpty()) {
