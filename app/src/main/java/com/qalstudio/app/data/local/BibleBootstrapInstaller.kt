@@ -69,6 +69,26 @@ object BibleBootstrap {
                 BiblePackageImporter.install(stream, QalDatabase.get(context).bibleDao())
             }
         )
-        mutableState.value = installer.installIfNeeded()
+        val amharicResult = installer.installIfNeeded()
+        if (amharicResult is BibleBootstrapResult.Failed) {
+            mutableState.value = amharicResult
+            return
+        }
+        val dao = QalDatabase.get(context).bibleDao()
+        val englishInstalled = runBlocking { dao.getTranslation(TrustedBibleSourceRegistry.ENG_WEBU_ID) != null }
+        if (!englishInstalled) {
+            try {
+                context.assets.open("bibles/eng_webu_66.json").use { stream ->
+                    BiblePackageImporter.install(stream, dao)
+                }
+            } catch (error: Exception) {
+                mutableState.value = BibleBootstrapResult.Failed(
+                    "Amharic Bible is ready, but the English WEBU edition could not be installed: " +
+                        (error.message ?: "unknown installation error")
+                )
+                return
+            }
+        }
+        mutableState.value = amharicResult
     }
 }
