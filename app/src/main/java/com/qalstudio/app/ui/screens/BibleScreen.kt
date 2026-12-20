@@ -20,6 +20,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.qalstudio.app.data.local.BibleBookSummary
+import com.qalstudio.app.data.local.BibleSearchMode
+import com.qalstudio.app.data.local.BibleSearchQuery
 import com.qalstudio.app.data.local.BibleBootstrap
 import com.qalstudio.app.data.local.BibleBootstrapResult
 import com.qalstudio.app.data.local.BiblePackageImporter
@@ -434,7 +436,7 @@ fun BibleScreen(
                         singleLine = true,
                         label = { Text(if (english) "Search words or phrases" else "ቃላትን ወይም ሐረጎችን ፈልግ") },
                         trailingIcon = {
-                            if (query.isNotEmpty()) TextButton(onClick = { query = "" }) {
+                            if (query.isNotEmpty()) TextButton(onClick = { query = ""; localPrefs.edit().remove("last_search").apply() }) {
                                 Text(if (english) "Clear" else "አጽዳ")
                             }
                         }
@@ -467,8 +469,8 @@ fun BibleScreen(
                     }
                     if (query.isNotBlank()) {
                         Text(
-                            if (english) "$"+"totalResults matches · showing ${results.size} · ${searchDurationMs} ms"
-                            else "$"+"totalResults ውጤቶች · ${results.size} ታይተዋል · ${searchDurationMs} ሚሴ",
+                            if (english) "${totalResults} matches · showing ${results.size} · ${searchDurationMs} ms"
+                            else "${totalResults} ውጤቶች · ${results.size} ታይተዋል · ${searchDurationMs} ሚሴ",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -568,7 +570,16 @@ fun BibleScreen(
                     }
                     Text(if (english) "Text size" else "የጽሑፍ መጠን")
                     Text("${fontSize.toInt()} sp", style = MaterialTheme.typography.labelMedium)
-                    Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 15f..30f)
+                    Slider(value = fontSize, onValueChange = { fontSize = it }, valueRange = 15f..30f, steps = 14)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        listOf(16f, 19f, 22f, 26f).forEach { preset ->
+                            FilterChip(
+                                selected = fontSize.toInt() == preset.toInt(),
+                                onClick = { fontSize = preset },
+                                label = { Text(preset.toInt().toString()) }
+                            )
+                        }
+                    }
                     Text(if (english) "Line spacing" else "የመስመር ክፍተት")
                     Text(String.format(java.util.Locale.ROOT, "%.2f×", lineScale), style = MaterialTheme.typography.labelMedium)
                     Slider(value = lineScale, onValueChange = { lineScale = it }, valueRange = 1.2f..2.0f)
