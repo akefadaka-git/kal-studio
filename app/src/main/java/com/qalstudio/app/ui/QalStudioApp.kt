@@ -38,59 +38,68 @@ fun QalStudioApp() {
     var selected by rememberSaveable { mutableStateOf(WorkspaceDestination.HOME.name) }
     var english by rememberSaveable { mutableStateOf(false) }
     var dark by rememberSaveable { mutableStateOf(false) }
+    val bibleWorkspace = selected == WorkspaceDestination.BIBLE.name
 
     QalTheme(darkTheme = dark) {
         Surface(color = MaterialTheme.colorScheme.background) {
             Scaffold(
                 topBar = {
-                    TopAppBar(
-                        title = {
-                            androidx.compose.foundation.layout.Column {
-                                Text("ቃል ስቱዲዮ", style = MaterialTheme.typography.titleLarge)
-                                Text(
-                                    if (english) "BIBLE & SERMON STUDIO" else "መጽሐፍ ቅዱስ · ስብከት · ጥናት",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.secondary
-                                )
+                    if (!bibleWorkspace) {
+                        TopAppBar(
+                            title = {
+                                androidx.compose.foundation.layout.Column {
+                                    Text("ቃል ስቱዲዮ", style = MaterialTheme.typography.titleLarge)
+                                    Text(
+                                        if (english) "BIBLE & SERMON STUDIO" else "መጽሐፍ ቅዱስ · ስብከት · ጥናት",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    )
+                                }
+                            },
+                            actions = {
+                                IconButton(onClick = { english = !english }) {
+                                    Text(if (english) "አማ" else "EN", style = MaterialTheme.typography.labelLarge)
+                                }
+                                IconButton(onClick = { dark = !dark }) {
+                                    Icon(
+                                        imageVector = if (dark) Icons.Default.WbSunny else Icons.Default.DarkMode,
+                                        contentDescription = if (english) "Toggle theme" else "ገጽታ ቀይር"
+                                    )
+                                }
                             }
-                        },
-                        actions = {
-                            IconButton(onClick = { english = !english }) {
-                                Text(if (english) "አማ" else "EN", style = MaterialTheme.typography.labelLarge)
-                            }
-                            IconButton(onClick = { dark = !dark }) {
-                                Icon(
-                                    imageVector = if (dark) Icons.Default.WbSunny else Icons.Default.DarkMode,
-                                    contentDescription = if (english) "Toggle theme" else "ገጽታ ቀይር"
-                                )
-                            }
-                        }
-                    )
+                        )
+                    }
                 },
                 bottomBar = {
-                    NavigationBar {
-                        WorkspaceDestination.entries.forEach { destination ->
-                            val label = destination.label(english)
-                            val icon = when (destination) {
-                                WorkspaceDestination.HOME -> Icons.Default.Home
-                                WorkspaceDestination.BIBLE -> Icons.Default.MenuBook
-                                WorkspaceDestination.SERMON -> Icons.Default.AutoStories
-                                WorkspaceDestination.RECORDING -> Icons.Default.Mic
-                                WorkspaceDestination.LIBRARY -> Icons.Default.LibraryBooks
+                    if (!bibleWorkspace) {
+                        NavigationBar {
+                            WorkspaceDestination.entries.forEach { destination ->
+                                val label = destination.label(english)
+                                val icon = when (destination) {
+                                    WorkspaceDestination.HOME -> Icons.Default.Home
+                                    WorkspaceDestination.BIBLE -> Icons.Default.MenuBook
+                                    WorkspaceDestination.SERMON -> Icons.Default.AutoStories
+                                    WorkspaceDestination.RECORDING -> Icons.Default.Mic
+                                    WorkspaceDestination.LIBRARY -> Icons.Default.LibraryBooks
+                                }
+                                NavigationBarItem(
+                                    selected = selected == destination.name,
+                                    onClick = { selected = destination.name },
+                                    icon = { Icon(icon, contentDescription = label) },
+                                    label = { Text(label, maxLines = 1) }
+                                )
                             }
-                            NavigationBarItem(
-                                selected = selected == destination.name,
-                                onClick = { selected = destination.name },
-                                icon = { Icon(icon, contentDescription = label) },
-                                label = { Text(label, maxLines = 1) }
-                            )
                         }
                     }
                 }
             ) { padding ->
                 when (WorkspaceDestination.fromStoredName(selected)) {
                     WorkspaceDestination.HOME -> HomeScreen(english, Modifier.padding(padding), onNavigate = { selected = it })
-                    WorkspaceDestination.BIBLE -> BibleScreen(english, Modifier.padding(padding))
+                    WorkspaceDestination.BIBLE -> BibleScreen(
+                        english = english,
+                        modifier = Modifier.padding(padding),
+                        onExit = { selected = WorkspaceDestination.HOME.name }
+                    )
                     WorkspaceDestination.SERMON -> SermonScreen(english, Modifier.padding(padding))
                     WorkspaceDestination.RECORDING -> RecordingScreen(english, Modifier.padding(padding))
                     WorkspaceDestination.LIBRARY -> LibraryScreen(english, Modifier.padding(padding))
