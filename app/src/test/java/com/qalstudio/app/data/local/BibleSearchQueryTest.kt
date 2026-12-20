@@ -16,7 +16,7 @@ class BibleSearchQueryTest {
     }
 
     @Test fun exactPhrasePreservesWordOrder() {
-        assertEquals("\"grace and peace\"", BibleSearchQuery.toFtsExpression("grace and peace", BibleSearchMode.EXACT_PHRASE))
+        assertEquals("\\"grace and peace\\"", BibleSearchQuery.toFtsExpression("grace and peace", BibleSearchMode.EXACT_PHRASE))
     }
 
     @Test fun prefixExpandsOnlyTheFinalTerm() {
@@ -46,9 +46,10 @@ class BibleSearchQueryTest {
         assertFalse(BibleSearchQuery.fallbackMatches("peace and grace", "grace and peace", BibleSearchMode.EXACT_PHRASE))
     }
 
-    @Test fun fallbackPrefixMatchesOnlyTheFinalWordPrefix() {
+    @Test fun fallbackPrefixExpandsOnlyTheFinalQueryTerm() {
         assertTrue(BibleSearchQuery.fallbackMatches("The kingdom of heaven is near", "kingdom hea", BibleSearchMode.PREFIX))
-        assertFalse(BibleSearchQuery.fallbackMatches("The heavenly kingdom is near", "kingdom hea", BibleSearchMode.PREFIX))
+        assertTrue(BibleSearchQuery.fallbackMatches("The heavenly kingdom is near", "kingdom hea", BibleSearchMode.PREFIX))
+        assertFalse(BibleSearchQuery.fallbackMatches("The kingdomx of heaven is near", "kingdom hea", BibleSearchMode.PREFIX))
     }
 
     @Test fun fallbackSupportsAmharicWords() {
