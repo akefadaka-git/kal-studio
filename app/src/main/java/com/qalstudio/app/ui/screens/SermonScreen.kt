@@ -172,16 +172,17 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 val chapterVerses = bibleDao.getChapterVerses(translationId, resolved.book.bookCode, resolved.chapter)
                 val selectedVerses = chapterVerses.filter { it.verseNumber in resolved.startVerse..resolved.endVerse }
                 if (selectedVerses.isEmpty()) return@withContext null
-                Triple(resolved, selectedVerses, books)
+                val bookVerses = bibleDao.getVersesForBook(translationId, resolved.book.bookCode)
+                Triple(resolved, selectedVerses, bookVerses)
             }
             isLoadingPassage = false
             if (result == null) {
                 status = if (english) "Reference not found. Check the book name, chapter and verse range for this Bible edition."
                     else "ማጣቀሻው አልተገኘም። የመጽሐፉን ስም፣ ምዕራፍና ቁጥር ያረጋግጡ።"
             } else {
-                val (resolved, verses, _) = result
+                val (resolved, verses, bookVerses) = result
                 scriptureText = verses.joinToString("\n") { "${it.verseNumber}. ${it.text}" }
-                setSection("BOOK_EXPOSITION", SermonStudyAssistant.bookContext(resolved.book, resolved, english), "APP_SUGGESTION")
+                setSection("BOOK_EXPOSITION", SermonStudyAssistant.bookContext(resolved.book, resolved, english, bookVerses, verses), "APP_SUGGESTION")
                 val characterMatches = SermonStudyAssistant.characters(verses, english)
                 val characterText = if (characterMatches.isEmpty()) {
                     if (english) "No indexed character names were detected in the selected verse text. Add names manually and cite the supporting verses."
