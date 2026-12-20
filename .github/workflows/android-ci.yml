@@ -1,0 +1,181 @@
+name: Android CI
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  canon:
+    name: Validate 66-book canon and complete Amharic source
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate canonical manifest
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path("docs/bible-canon-66.json").read_text(encoding="utf-8"))
+          books=m["books"]
+          assert m["canonId"] == "PROTESTANT_66"
+          assert len(books) == 66
+          assert sum(b["testament"] == "OT" for b in books) == 39
+          assert sum(b["testament"] == "NT" for b in books) == 27
+          assert [b["order"] for b in books] == list(range(1,67))
+          assert len({b["code"] for b in books}) == 66
+          assert all(b.get("code") and b.get("name") and b.get("testament") in ("OT","NT") for b in books)
+          import re
+          kotlin=Path("app/src/main/java/com/qalstudio/app/data/local/BiblePackageImporter.kt").read_text(encoding="utf-8")
+          names=re.findall(r'"([^"]+)"\.split\("\|"\)\.mapIndexed', kotlin)
+          groups=re.findall(r'CanonBook\("([^"]+)"\.split\(" "\)\[i\], name, i \+ (\d+), "(OT|NT)"\)', kotlin)
+          if len(names) != 2 or len(groups) != 2:
+              # Match the canonical registry declaration used by the app.
+              groups=re.findall(r'CanonBook\("([^"]+)"\.split\(" "\)\[i\], name, i \+ (\d+), "(OT|NT)"\)', kotlin)
+          if len(names) != 2 or len(groups) != 2:
+              raise SystemExit("Kotlin canonical registry could not be parsed for manifest parity check")
+          kotlin_books=[]
+          for name_list, (code_list, start, testament) in zip(names, groups):
+              code_items=code_list.split()
+              name_items=name_list.split("|")
+              if len(code_items) != len(name_items):
+                  raise SystemExit("Kotlin canonical code/name list length mismatch")
+              kotlin_books.extend({"code":code,"name":name,"order":int(start)+i,"testament":testament}
+                                  for i,(code,name) in enumerate(zip(code_items,name_items)))
+          if kotlin_books != books:
+              raise SystemExit("Kotlin canonical registry differs from docs/bible-canon-66.json")
+          print("PASS: Kotlin canonical registry exactly matches docs/bible-canon-66.json")
+          print("PASS: standard Protestant canon = 39 OT + 27 NT = 66")
+          PY
+      - name: Test USFM parser and source-reference reconciliation
+        run: python3 -m unittest discover -s scripts -p 'test_package_amh_1962.py' -v
+      - name: Download pinned complete Amharic Bible source
+        run: |
+          curl --fail --location --retry 3 --retry-delay 2 https://github.com/magna25/amharic-bible-json/archive/e873238679d26668280f8ddf2d62046f8bbb79c4.zip --output "$RUNNER_TEMP/amharic-full.zip"
+          sha256sum "$RUNNER_TEMP/amharic-full.zip" | tee "$RUNNER_TEMP/amharic-full.sha256"
+          unzip -q "$RUNNER_TEMP/amharic-full.zip" -d "$RUNNER_TEMP/amharic-source"
+      - name: Package complete 66-book Amharic Bible
+        run: |
+          SOURCE_DIR="$RUNNER_TEMP/amharic-source/amharic-bible-json-e873238679d26668280f8ddf2d62046f8bbb79c4"
+          ARCHIVE_SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/amharic-full.sha256")"
+          python3 scripts/package_amh_full.py --manifest docs/bible-canon-66.json --source-dir "$SOURCE_DIR" --archive-sha256 "$ARCHIVE_SHA" --output app/src/main/assets/bibles/amh_full_66.json
+      - name: Upload canon manifest and complete Amharic Bible
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-canon-66-and-amh-full
+          path: |
+            docs/bible-canon-66.json
+            app/src/main/assets/bibles/amh_full_66.json
+          if-no-files-found: error
+          retention-days: 14
+
+  android:
+    name: Build, lint and test
+    runs-on: ubuntu-latest
+    needs: canon
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download generated canon and complete Bible corpus
+        uses: actions/download-artifact@v4
+        with:
+          name: qal-studio-canon-66-and-amh-full
+          path: .
+      - name: Verify generated corpus before build
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p=Path("app/src/main/assets/bibles/amh_full_66.json")
+          assert p.is_file() and p.stat().st_size > 0, "Generated complete Amharic Bible asset missing"
+          data=json.loads(p.read_text(encoding="utf-8"))
+          assert data["translation"]["id"] == "AMH_FULL_MAGNA"
+          assert data["translation"]["scope"] == "Complete Bible — 66 books"
+          assert len({v["bookCode"] for v in data["verses"]}) == 66
+          assert len({v["bookCode"] for v in data["verses"] if v["testament"] == "OT"}) == 39
+          assert len({v["bookCode"] for v in data["verses"] if v["testament"] == "NT"}) == 27
+          assert len(data["verses"]) >= 30000
+          assert all(v["text"].strip() for v in data["verses"])
+          assert data["translation"]["sourceArchiveSha256"]
+          print(f"PASS: {p} contains 66 books and {len(data['verses'])} verse records")
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.5.0"
+      - run: gradle --version
+      - run: gradle --no-daemon assembleDebug
+      - name: Upload debug APK immediately after assembly
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+      - name: Verify Bible corpus is embedded in APK
+        run: |
+          python3 - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          apks=list(Path("app/build/outputs/apk/debug").glob("*.apk"))
+          assert apks, "Debug APK was not produced"
+          with zipfile.ZipFile(apks[0]) as apk:
+              name="assets/bibles/amh_full_66.json"
+              assert name in apk.namelist(), f"{name} missing from APK"
+              payload=json.loads(apk.read(name))
+          assert payload["translation"]["id"] == "AMH_FULL_MAGNA"
+          assert len({v["bookCode"] for v in payload["verses"]}) == 66
+          assert len(payload["verses"]) >= 30000
+          print(f"PASS: {apks[0]} embeds {name} with 66 books and {len(payload['verses'])} verse records")
+          PY
+      - run: gradle --no-daemon lint
+      - run: gradle --no-daemon test
+      - name: Upload JUnit unit-test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qal-studio-junit-test-results
+          path: app/build/test-results/testDebugUnitTest/
+          if-no-files-found: warn
+          retention-days: 14
+      - name: Enforce non-zero executed unit-test count
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob
+          import xml.etree.ElementTree as ET
+          files = sorted(glob.glob("app/build/test-results/testDebugUnitTest/*.xml"))
+          if not files:
+              raise SystemExit("FAIL: no JUnit XML reports found for :app:testDebugUnitTest")
+          totals = {"tests": 0, "failures": 0, "errors": 0, "skipped": 0}
+          for path in files:
+              root = ET.parse(path).getroot()
+              suites = [root] if root.tag.endswith("testsuite") else [node for node in root.iter() if node.tag.endswith("testsuite")]
+              for suite in suites:
+                  for key in totals:
+                      totals[key] += int(suite.attrib.get(key, "0"))
+          executed = totals["tests"] - totals["skipped"]
+          print(f"JUnit unit-test totals: {totals}; executed={executed}; report_files={len(files)}")
+          if totals["tests"] <= 0 or executed <= 0:
+              raise SystemExit("FAIL: :app:testDebugUnitTest must execute at least one non-skipped test")
+          if totals["failures"] or totals["errors"]:
+              raise SystemExit("FAIL: JUnit reports contain failed tests or errors")
+          print("PASS: :app:testDebugUnitTest executed a non-zero number of tests with no failures")
+          PY
