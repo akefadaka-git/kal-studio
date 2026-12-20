@@ -182,8 +182,22 @@ fun BibleScreen(
                         dao.searchVerses(match, id, limit = 250, bookCode = scopeBook)
                     }.getOrDefault(emptyList()) else emptyList()
                     if (indexedRows.isNotEmpty()) indexedCount to indexedRows else {
-                        val fallbackCount = dao.countSearchVersesFallback(term, id, scopeBook)
-                        fallbackCount to dao.searchVersesFallback(term, id, limit = 250, bookCode = scopeBook)
+                        val terms = BibleSearchQuery.terms(term).distinct()
+                        val candidates = terms.map { token ->
+                            dao.searchVersesFallback(token, id, limit = 40000, bookCode = scopeBook)
+                        }
+                        val candidateRows = if (searchMode == BibleSearchMode.ANY_WORD) {
+                            candidates.flatten().distinctBy { it.id }
+                        } else {
+                            val remainingIds = candidates.drop(1).map { rows -> rows.mapTo(hashSetOf()) { it.id } }
+                            candidates.firstOrNull().orEmpty().filter { verse ->
+                                remainingIds.all { verse.id in it }
+                            }
+                        }
+                        val matched = candidateRows.filter { verse ->
+                            BibleSearchQuery.fallbackMatches(verse.text, term, searchMode)
+                        }.sortedWith(compareBy({ it.bookOrder }, { it.chapter }, { it.verseNumber }))
+                        matched.size to matched.take(250)
                     }
                 }
             }
