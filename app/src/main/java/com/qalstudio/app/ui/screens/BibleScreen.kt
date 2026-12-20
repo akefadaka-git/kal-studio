@@ -102,7 +102,6 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
   val id = translationId
   books = if (id == null) emptyList() else withContext(Dispatchers.IO) { dao.getBookSummaries(id) }
   if (books.none { it.bookCode == bookCode }) bookCode = books.firstOrNull()?.bookCode
-  chapter = 1
  }
  LaunchedEffect(translationId, bookCode) {
   val id = translationId; val code = bookCode
@@ -270,7 +269,11 @@ fun BibleScreen(english: Boolean, modifier: Modifier = Modifier) {
     LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
      items(results, key = { "search-" + it.id }) { result ->
       Card(Modifier.fillMaxWidth().clickable {
-       bookCode = result.bookCode; chapter = result.chapter; pendingVerse = result.verseNumber
+       if (bookCode == result.bookCode && chapter == result.chapter) {
+        verseTarget = result.verseNumber
+       } else {
+        pendingVerse = result.verseNumber; bookCode = result.bookCode; chapter = result.chapter
+       }
        query = ""; searchOpen = false
       }) {
        Column(Modifier.padding(12.dp)) {
