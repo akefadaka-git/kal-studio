@@ -1,6 +1,10 @@
 package com.qalstudio.app.ui
 
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.DarkMode
@@ -9,7 +13,6 @@ import androidx.compose.material.icons.filled.LibraryBooks
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.WbSunny
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,7 +27,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import com.qalstudio.app.R
 import com.qalstudio.app.ui.screens.BibleScreen
 import com.qalstudio.app.ui.screens.HomeScreen
 import com.qalstudio.app.ui.screens.LibraryScreen
@@ -32,7 +39,6 @@ import com.qalstudio.app.ui.screens.RecordingScreen
 import com.qalstudio.app.ui.screens.SermonScreen
 import com.qalstudio.app.ui.theme.QalTheme
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun QalStudioApp() {
     var selected by rememberSaveable { mutableStateOf(WorkspaceDestination.HOME.name) }
@@ -47,13 +53,23 @@ fun QalStudioApp() {
                     if (!bibleWorkspace) {
                         TopAppBar(
                             title = {
-                                androidx.compose.foundation.layout.Column {
-                                    Text("ቃል ስቱዲዮ", style = MaterialTheme.typography.titleLarge)
-                                    Text(
-                                        if (english) "BIBLE & SERMON STUDIO" else "መጽሐፍ ቅዱስ · ስብከት · ጥናት",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary
+                                androidx.compose.foundation.layout.Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Image(
+                                        painter = painterResource(R.drawable.kal_studio_logo),
+                                        contentDescription = if (english) "Kal Studio logo" else "የቃል ስቱዲዮ አርማ",
+                                        modifier = Modifier.size(42.dp)
                                     )
+                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                        Text("ቃል ስቱዲዮ", style = MaterialTheme.typography.titleLarge)
+                                        Text(
+                                            if (english) "SCRIPTURE · STUDY · SERMON" else "ቃሉ · ጥናት · ስብከት",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.secondary
+                                        )
+                                    }
                                 }
                             },
                             actions = {
