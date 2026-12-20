@@ -4,10 +4,11 @@ data class ResolvedSermonPassage(
     val book: BibleBookSummary,
     val chapter: Int,
     val startVerse: Int,
-    val endVerse: Int
+    val endVerse: Int,
+    val wholeChapter: Boolean = false
 ) {
-    fun reference(): String = "${book.bookName} $chapter:$startVerse" +
-        if (endVerse == startVerse) "" else "-$endVerse"
+    fun reference(): String = if (wholeChapter) "${book.bookName} $chapter" else
+        "${book.bookName} $chapter:$startVerse" + if (endVerse == startVerse) "" else "-$endVerse"
 }
 
 data class PassageCharacterMatch(
@@ -80,10 +81,12 @@ object SermonStudyAssistant {
         val remainder = normalized.substring(book.bookName.length).trim()
         val match = Regex("^(\\d+)(?::(\\d+)(?:[-–](\\d+))?)?$").matchEntire(remainder) ?: return null
         val chapter = match.groupValues[1].toIntOrNull() ?: return null
+        val hasVerse = match.groupValues[2].isNotEmpty()
         val start = match.groupValues[2].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: 1
-        val end = match.groupValues[3].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: Int.MAX_VALUE
+        val end = if (!hasVerse) Int.MAX_VALUE
+            else match.groupValues[3].takeIf { it.isNotEmpty() }?.toIntOrNull() ?: start
         if (chapter !in 1..book.chapterCount || start < 1 || end < start) return null
-        return ResolvedSermonPassage(book, chapter, start, end)
+        return ResolvedSermonPassage(book, chapter, start, end, wholeChapter = !hasVerse)
     }
 
     fun characters(verses: List<BibleVerseEntity>, english: Boolean): List<PassageCharacterMatch> =
