@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.BookOpen
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.MenuBook
@@ -292,7 +292,7 @@ fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
                 icon = {
                     Icon(
                         when (field.key) {
-                            "BOOK_EXPOSITION" -> Icons.Default.BookOpen
+                            "BOOK_EXPOSITION" -> Icons.Default.MenuBook
                             "MAIN_TEACHINGS" -> Icons.Default.Lightbulb
                             else -> Icons.Default.Notes
                         },
