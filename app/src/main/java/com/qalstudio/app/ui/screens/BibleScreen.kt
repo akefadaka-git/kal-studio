@@ -542,6 +542,7 @@ fun BibleScreen(
                                 DropdownMenuItem(text = { Text(if (english) "Current book" else "ይህ መጽሐፍ") }, onClick = { searchScope = "CURRENT_BOOK"; scopeMenu = false })
                             }
                             }
+                            }
                         }
                     }
                     if (isSearching) {
