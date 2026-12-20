@@ -13,10 +13,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
+import androidx.compose.material.icons.filled.BookOpen
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Lightbulb
+import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Notes
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -29,131 +37,351 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.qalstudio.app.data.local.BibleVerseEntity
 import com.qalstudio.app.data.local.QalDatabase
 import com.qalstudio.app.data.local.SermonDraftEntity
+import com.qalstudio.app.data.local.SermonDraftSectionEntity
+import com.qalstudio.app.data.local.SermonStudyAssistant
+import com.qalstudio.app.data.local.TrustedBibleSourceRegistry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
-private data class SermonTemplate(val id: String, val en: String, val am: String, val sections: List<String>)
-private val sermonTemplates = listOf(
-    SermonTemplate("expository","Expository","ገላጭ", listOf("Text and context","Main idea","Verse-by-verse exposition","Application","Conclusion")),
-    SermonTemplate("textual","Textual","ጽሑፋዊ", listOf("Primary text","Key words","Text divisions","Doctrinal truth","Application")),
-    SermonTemplate("topical","Topical","ርዕሰ ጉዳያዊ", listOf("Topic and definition","Key biblical truths","Supporting passages","Practical response","Conclusion")),
-    SermonTemplate("narrative","Narrative","ትረካዊ", listOf("Setting","Characters","Conflict","Turning point","Resolution and application")),
-    SermonTemplate("character","Character study","የግለ ባሕርይ ጥናት", listOf("Character background","Faith and choices","Strengths","Failures and lessons","Application")),
-    SermonTemplate("doctrinal","Doctrinal","ትምህርተ እምነት", listOf("Doctrine definition","Biblical foundation","Explanation","Common questions","Life implications")),
-    SermonTemplate("evangelistic","Evangelistic","ወንጌላዊ", listOf("Human need","God's holiness and love","Christ's work","Call to faith","Prayer and response")),
-    SermonTemplate("devotional","Devotional","መንፈሳዊ ማነቃቂያ", listOf("Scripture reading","Reflection","Promise or truth","Personal response","Prayer")),
-    SermonTemplate("biblical-theology","Biblical theology","መጽሐፍ ቅዱሳዊ ሥነ መለኮት", listOf("Canonical context","Theme across Scripture","Fulfilment in Christ","Theological synthesis","Application")),
-    SermonTemplate("problem-response","Problem and response","ችግርና መፍትሔ", listOf("Presenting the problem","Biblical diagnosis","God's answer","Steps of response","Encouragement")),
-    SermonTemplate("seasonal","Seasonal","ወቅታዊ", listOf("Season and occasion","Relevant Scripture","Meaning of the occasion","Church response","Closing exhortation")),
-    SermonTemplate("thanksgiving","Thanksgiving","ምስጋና", listOf("Reason for gratitude","Remembering God's work","Biblical examples","Corporate response","Prayer of thanks"))
+private data class SermonTemplateChoice(val key: String, val am: String, val en: String)
+
+private val sermonTemplateChoices = listOf(
+    SermonTemplateChoice("expository", "ገላጭ ስብከት", "Expository"),
+    SermonTemplateChoice("textual", "ጽሑፋዊ", "Textual"),
+    SermonTemplateChoice("narrative", "ትረካዊ", "Narrative"),
+    SermonTemplateChoice("topical", "ርዕሰ ጉዳያዊ", "Topical"),
+    SermonTemplateChoice("character", "የግለ ባሕርይ", "Character")
+)
+
+private data class SermonEditorField(
+    val key: String,
+    val titleAm: String,
+    val titleEn: String,
+    val hintAm: String,
+    val hintEn: String,
+    val generated: Boolean = false,
+    val minLines: Int = 4
+)
+
+private val sermonEditorFields = listOf(
+    SermonEditorField("BOOK_EXPOSITION", "የመጽሐፉ አውድና ገላጭ ጥናት", "Book context & exposition", "የመጽሐፉን ፍሰት፣ አውድና ዋና ጭብጦች ያስተካክሉ።", "Review the book's flow, context and major themes.", true, 7),
+    SermonEditorField("CHARACTERS", "በክፍሉ ውስጥ ያሉ ገጸ ባሕርያት", "Passage characters", "የተጠቆሙትን ሰዎች እና ማስረጃ ጥቅሶች ያስተካክሉ።", "Review suggested people and the verses where their names occur.", true, 5),
+    SermonEditorField("MAIN_TEACHINGS", "ዋና ትምህርቶች", "Main teachings", "ዋና ሐሳብ፣ የሚደግፉ እውነቶችና ማስረጃ ጥቅሶች።", "Main proposition, supporting truths and evidence verses.", true, 6),
+    SermonEditorField("EXPLANATION", "ማብራሪያና ትርጓሜ", "Explanation & exposition", "ቁጥር በቁጥር ማብራሪያ፣ ቃላት፣ አውድና ጥያቄዎች።", "Verse-by-verse explanation, key words, context and questions.", false, 6),
+    SermonEditorField("ILLUSTRATIONS", "ምሳሌዎችና ታሪኮች", "Illustrations & stories", "የምሳሌው ምንጭ፣ የሚያብራራው ነጥብና ከጥቅሱ ጋር ያለው ግንኙነት።", "Source, point illustrated and connection to the passage.", false, 5),
+    SermonEditorField("APPLICATION", "ተግባራዊ አተገባበር", "Application", "ለግል፣ ለቤተሰብ፣ ለቤተ ክርስቲያንና ለማኅበረሰብ።", "Personal, family, church and community application.", false, 5),
+    SermonEditorField("NOTES", "የግል ማስታወሻዎች", "Preacher notes", "ጥያቄዎች፣ ምርምር፣ ማጣቀሻዎችና የግል ማስታወሻዎች።", "Questions, research, references and private notes.", false, 5),
+    SermonEditorField("CONCLUSION", "መደምደሚያና ምላሽ", "Conclusion & response", "የመልእክቱ ማጠቃለያ፣ ጥሪ፣ ፈተና ወይም ጸሎት።", "Summary, invitation, challenge or prayer.", false, 4)
 )
 
 @Composable
 fun SermonScreen(english: Boolean, modifier: Modifier = Modifier) {
     val context = LocalContext.current
-    val dao = remember { QalDatabase.get(context).sermonDao() }
+    val database = remember { QalDatabase.get(context) }
+    val dao = database.sermonDao()
+    val bibleDao = database.bibleDao()
     val drafts by dao.observeDrafts().collectAsState(initial = emptyList())
     val scope = rememberCoroutineScope()
-    var draftId by remember { mutableStateOf<String?>(null) }
-    var title by remember { mutableStateOf("") }
-    var passage by remember { mutableStateOf("") }
-    var outline by remember { mutableStateOf("") }
-    var selectedTemplate by remember { mutableStateOf("blank") }
-    var targetMinutes by remember { mutableStateOf("40") }
-    var plannedMinutes by remember { mutableStateOf("34") }
-    var status by remember { mutableStateOf("") }
 
-    fun templateOutline(template: SermonTemplate?): String {
-        val header = if (template == null) "Template: Blank" else "Template: ${template.id}"
-        val sections = template?.sections ?: emptyList()
-        val timing = if (english) "Delivery plan: $plannedMinutes minutes (target $targetMinutes minutes)" else "የስብከት ጊዜ፦ $plannedMinutes ደቂቃ (ዒላማ $targetMinutes ደቂቃ)"
-        return (listOf(header, timing, "") + sections.mapIndexed { index, section -> "${index + 1}. $section\n   Scripture:\n   Explanation:\n   Application:\n   Time: " }).joinToString("\n")
+    var draftId by rememberSaveable { mutableStateOf<String?>(null) }
+    var title by rememberSaveable { mutableStateOf("") }
+    var passage by rememberSaveable { mutableStateOf("") }
+    var translationId by rememberSaveable { mutableStateOf("") }
+    var selectedTemplate by rememberSaveable { mutableStateOf("expository") }
+    var targetMinutes by rememberSaveable { mutableStateOf("35") }
+    var sectionValues by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var sectionOrigins by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var scriptureText by remember { mutableStateOf("") }
+    var isLoadingPassage by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("") }
+    var savedAt by remember { mutableStateOf<Long?>(null) }
+
+    LaunchedEffect(english) {
+        translationId = if (english) TrustedBibleSourceRegistry.ENG_WEBU_ID else TrustedBibleSourceRegistry.AMH_FULL_ID
     }
-    fun saveDraft() {
-        if (title.isBlank()) {
-            status = if (english) "Add a title first." else "እባክህ ርዕስ አስገባ።"
-            return
-        }
+
+    fun setSection(key: String, value: String, origin: String = "USER") {
+        sectionValues = sectionValues + (key to value)
+        sectionOrigins = sectionOrigins + (key to origin)
+    }
+
+    fun saveDraft(showMessage: Boolean = false) {
+        if (title.isBlank()) return
         val now = System.currentTimeMillis()
         val id = draftId ?: UUID.randomUUID().toString()
         draftId = id
+        val oldCreated = drafts.firstOrNull { it.id == id }?.createdAt ?: now
+        val sectionEntities = sermonEditorFields.mapIndexed { index, field ->
+            SermonDraftSectionEntity(
+                draftId = id,
+                sectionKey = field.key,
+                title = if (english) field.titleEn else field.titleAm,
+                content = sectionValues[field.key].orEmpty(),
+                origin = sectionOrigins[field.key] ?: if (field.generated) "APP_SUGGESTION" else "USER",
+                sortOrder = index,
+                updatedAt = now
+            )
+        } + listOf(
+            SermonDraftSectionEntity(id, "PASSAGE_TEXT", if (english) "Selected Scripture" else "የተመረጠ ጥቅስ",
+                scriptureText, "SCRIPTURE", -2, now),
+            SermonDraftSectionEntity(id, "TEMPLATE", "Template", selectedTemplate, "USER", -1, now),
+            SermonDraftSectionEntity(id, "TRANSLATION", "Translation", translationId, "SYSTEM", -3, now),
+            SermonDraftSectionEntity(id, "TARGET_MINUTES", "Target duration", targetMinutes, "USER", 20, now)
+        )
+        val draft = SermonDraftEntity(id, title.trim(), passage.trim(), "", oldCreated, now)
         scope.launch {
-            dao.save(SermonDraftEntity(id, title.trim(), passage.trim(), outline,
-                drafts.firstOrNull { it.id == id }?.createdAt ?: now, now))
-            status = if (english) "Saved on this device." else "በዚህ መሣሪያ ላይ ተቀምጧል።"
+            dao.saveDraftWithSections(draft, sectionEntities)
+            savedAt = now
+            if (showMessage) status = if (english) "Saved on this device." else "በዚህ መሣሪያ ላይ ተቀምጧል።"
         }
-    }
-    LaunchedEffect(title, passage, outline, draftId) {
-        if (title.isNotBlank()) { delay(900); saveDraft() }
     }
 
-    Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row {
-            Icon(Icons.Default.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-            Spacer(Modifier.width(10.dp))
-            Text(if (english) "Sermon studio" else "የስብከት ስቱዲዮ", style = MaterialTheme.typography.headlineSmall)
+    LaunchedEffect(title, passage, sectionValues, scriptureText, translationId, selectedTemplate, targetMinutes, draftId) {
+        if (title.isNotBlank()) {
+            delay(1000)
+            saveDraft()
         }
-        Text(if (english) "Choose one of 12 guided templates or start with a blank outline. Drafts save offline." else "ከ12 የስብከት አብነቶች አንዱን ይምረጡ ወይም ባዶ አወቃቀር ይጀምሩ። ረቂቆች ከመስመር ውጭ ይቀመጣሉ።",
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OutlinedButton(onClick = {
-                selectedTemplate = "blank"
-                outline = templateOutline(null)
-            }) { Text(if (english) "Blank" else "ባዶ") }
-            sermonTemplates.forEach { template ->
-                OutlinedButton(onClick = {
-                    selectedTemplate = template.id
-                    outline = templateOutline(template)
-                }) { Text(if (english) template.en else template.am) }
+    }
+
+    fun loadPassage() {
+        if (passage.isBlank()) {
+            status = if (english) "Enter a Bible reference first." else "መጀመሪያ የመጽሐፍ ቅዱስ ማጣቀሻ ያስገቡ።"
+            return
+        }
+        isLoadingPassage = true
+        status = if (english) "Loading Scripture and study cues…" else "ጥቅሱንና የጥናት መመሪያዎችን በማዘጋጀት ላይ…"
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val books = bibleDao.getBookSummaries(translationId)
+                val resolved = SermonStudyAssistant.resolveReference(passage, books)
+                if (resolved == null) return@withContext null
+                val chapterVerses = bibleDao.getChapterVerses(translationId, resolved.book.bookCode, resolved.chapter)
+                val selectedVerses = chapterVerses.filter { it.verseNumber in resolved.startVerse..resolved.endVerse }
+                if (selectedVerses.isEmpty()) return@withContext null
+                Triple(resolved, selectedVerses, books)
+            }
+            isLoadingPassage = false
+            if (result == null) {
+                status = if (english) "Reference not found. Check the book name, chapter and verse range for this Bible edition."
+                    else "ማጣቀሻው አልተገኘም። የመጽሐፉን ስም፣ ምዕራፍና ቁጥር ያረጋግጡ።"
+            } else {
+                val (resolved, verses, _) = result
+                scriptureText = verses.joinToString("\n") { "${it.verseNumber}. ${it.text}" }
+                setSection("BOOK_EXPOSITION", SermonStudyAssistant.bookContext(resolved.book, resolved, english), "APP_SUGGESTION")
+                val characterMatches = SermonStudyAssistant.characters(verses, english)
+                val characterText = if (characterMatches.isEmpty()) {
+                    if (english) "No indexed character names were detected in the selected verse text. Add names manually and cite the supporting verses."
+                    else "በተመረጡት ጥቅሶች ውስጥ ከተመዘገበው የገጸ ባሕርይ መዝገብ ጋር የተዛመደ ስም አልተገኘም። ስሞችንና ማስረጃ ጥቅሶችን በእጅ ያክሉ።"
+                } else characterMatches.joinToString("\n") { "${it.displayName}: ${it.references.joinToString(", ")}" }
+                setSection("CHARACTERS", characterText, "APP_SUGGESTION")
+                val themes = SermonStudyAssistant.themeSuggestions(verses, english)
+                val themeText = if (themes.isEmpty()) {
+                    if (english) "No indexed theme cues were detected. Read the passage in context and add the main teachings below."
+                    else "ከተመዘገቡት የጭብጥ ቃላት ጋር የተዛመደ ምልክት አልተገኘም። ክፍሉን በአውድ ያንብቡና ዋና ትምህርቶችን ያክሉ።"
+                } else themes.joinToString("\n")
+                setSection("MAIN_TEACHINGS", themeText, "APP_SUGGESTION")
+                setSection("EXPLANATION", if (english)
+                    "VERSE-BY-VERSE EXPOSITION\n\nObserve the words and grammar.\nExplain each verse in its immediate context.\nCompare supporting Scripture.\nState what the text meant to its first audience before applying it today."
+                    else "ቁጥር በቁጥር ገላጭ ጥናት\n\nቃላትንና የአረፍተ ነገሩን አወቃቀር ይመርምሩ።\nእያንዳንዱን ቁጥር በቅርብ አውዱ ያብራሩ።\nተዛማጅ የመጽሐፍ ቅዱስ ጥቅሶችን ያነጻጽሩ።\nለዛሬ ከማመልከትዎ በፊት ለመጀመሪያዎቹ ተቀባዮች ምን ማለት እንደነበር ያብራሩ።", "APP_SUGGESTION")
+                status = if (english) "Scripture loaded. Review every app suggestion and edit it for your message."
+                    else "ጥቅሱ ተጭኗል። የመተግበሪያውን ጥቆማዎች ይመርምሩና ከመልእክትዎ ጋር እንዲስማሙ ያስተካክሉ።"
             }
         }
-        OutlinedTextField(title, { title = it }, Modifier.fillMaxWidth(),
-            label = { Text(if (english) "Sermon title" else "የስብከት ርዕስ") }, singleLine = true)
-        OutlinedTextField(passage, { passage = it }, Modifier.fillMaxWidth(),
-            label = { Text(if (english) "Main Bible passage" else "ዋና የመጽሐፍ ቅዱስ ክፍል") }, singleLine = true)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(targetMinutes, { targetMinutes = it.filter(Char::isDigit).take(3) },
-                Modifier.weight(1f), label = { Text(if (english) "Target min" else "ዒላማ ደቂቃ") }, singleLine = true)
-            OutlinedTextField(plannedMinutes, { plannedMinutes = it.filter(Char::isDigit).take(3) },
-                Modifier.weight(1f), label = { Text(if (english) "Planned min" else "የታቀደ ደቂቃ") }, singleLine = true)
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Icon(Icons.Default.AutoStories, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+                Column(Modifier.weight(1f)) {
+                    Text(if (english) "Sermon Preparation Studio" else "የስብከት ዝግጅት ስቱዲዮ",
+                        style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+                    Text(if (english) "A structured, editable, offline-first preaching workspace."
+                        else "በመዋቅር የተደራጀ፣ ሊስተካከል የሚችልና ከመስመር ውጭ የሚሠራ የስብከት ቦታ።",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Icon(Icons.Default.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
+            }
         }
-        OutlinedButton(onClick = {
-            val template = sermonTemplates.firstOrNull { it.id == selectedTemplate }
-            outline = templateOutline(template)
-        }) { Text(if (english) "Regenerate template structure" else "የአብነት አወቃቀር አድስ") }
-        OutlinedTextField(outline, { outline = it }, Modifier.fillMaxWidth(),
-            label = { Text(if (english) "Structured sermon outline" else "የስብከት አወቃቀር") }, minLines = 8)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { saveDraft() }) { Text(if (english) "Save now" else "አሁን አስቀምጥ") }
-            OutlinedButton(onClick = {
-                draftId = null; title = ""; passage = ""; selectedTemplate = "blank"
-                outline = ""; status = ""
-            }) { Text(if (english) "New" else "አዲስ") }
-        }
-        if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.secondary)
-        Text(if (english) "SAVED DRAFTS" else "የተቀመጡ ረቂቆች", style = MaterialTheme.typography.labelLarge)
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(drafts, key = { it.id }) { draft ->
-                Card(Modifier.fillMaxWidth().clickable {
-                    draftId = draft.id; title = draft.title; passage = draft.passage; outline = draft.outline
-                    selectedTemplate = Regex("Template: ([^\\n]+)").find(draft.outline)?.groupValues?.get(1)
-                        ?.takeIf { it == "Blank" || sermonTemplates.any { t -> t.id == it } } ?: "blank"
-                    status = ""
-                }) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text(draft.title, style = MaterialTheme.typography.titleMedium)
-                        Text(draft.passage, color = MaterialTheme.colorScheme.secondary)
-                        Text(draft.outline, maxLines = 2, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primary)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text(if (english) "MESSAGE OVERVIEW" else "የመልእክት አጠቃላይ መረጃ",
+                        color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.labelLarge)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (english) "Sermon title" else "የስብከት ርዕስ") }, singleLine = true)
+                    OutlinedTextField(value = passage, onValueChange = { passage = it }, modifier = Modifier.fillMaxWidth(),
+                        label = { Text(if (english) "Main Bible passage (e.g. John 3:16-18)" else "ዋና የመጽሐፍ ቅዱስ ክፍል (ለምሳሌ ዮሐንስ 3:16-18)") },
+                        singleLine = true)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = {
+                            translationId = if (translationId == TrustedBibleSourceRegistry.ENG_WEBU_ID)
+                                TrustedBibleSourceRegistry.AMH_FULL_ID else TrustedBibleSourceRegistry.ENG_WEBU_ID
+                        }) { Text(if (translationId == TrustedBibleSourceRegistry.ENG_WEBU_ID) "WEBU" else "አማርኛ") }
+                        OutlinedButton(onClick = { selectedTemplate = "expository" }) {
+                            Text(if (english) "Expository" else "ገላጭ")
+                        }
+                        Spacer(Modifier.weight(1f))
+                        Button(onClick = { loadPassage() }, enabled = !isLoadingPassage) {
+                            Text(if (isLoadingPassage) "…" else if (english) "Load passage" else "ጥቅሱን ጫን")
+                        }
                     }
                 }
             }
+        }
+        item {
+            EditorSectionCard(
+                title = if (english) "SELECTED SCRIPTURE" else "የተመረጠው ቅዱስ ጽሑፍ",
+                subtitle = if (english) "Exact verse text from the installed Bible edition" else "ከተጫነው የመጽሐፍ ቅዱስ ትርጉም የተወሰደ ትክክለኛ ጽሑፍ",
+                origin = if (english) "SCRIPTURE TEXT" else "የቅዱስ ጽሑፍ",
+                icon = { Icon(Icons.Default.MenuBook, contentDescription = null, tint = MaterialTheme.colorScheme.secondary) }
+            ) {
+                Text(if (scriptureText.isBlank()) {
+                    if (english) "Load a passage to populate the verse text here." else "ጥቅሱን ለመሙላት የመጽሐፍ ቅዱስ ክፍል ይጫኑ።"
+                } else scriptureText, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        items(sermonEditorFields, key = { it.key }) { field ->
+            val generated = field.generated
+            EditorSectionCard(
+                title = if (english) field.titleEn else field.titleAm,
+                subtitle = if (english) field.hintEn else field.hintAm,
+                origin = when (sectionOrigins[field.key] ?: if (generated) "APP_SUGGESTION" else "USER") {
+                    "APP_SUGGESTION" -> if (english) "APP SUGGESTION · REVIEW" else "የመተግበሪያ ጥቆማ · ይመርምሩ"
+                    else -> if (english) "YOUR EDITABLE NOTES" else "የእርስዎ ማስታወሻ"
+                },
+                icon = {
+                    Icon(
+                        when (field.key) {
+                            "BOOK_EXPOSITION" -> Icons.Default.BookOpen
+                            "MAIN_TEACHINGS" -> Icons.Default.Lightbulb
+                            else -> Icons.Default.Notes
+                        },
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.secondary
+                    )
+                }
+            ) {
+                OutlinedTextField(
+                    value = sectionValues[field.key].orEmpty(),
+                    onValueChange = { setSection(field.key, it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text(if (english) field.hintEn else field.hintAm) },
+                    minLines = field.minLines
+                )
+            }
+        }
+        item {
+            Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (english) "DELIVERY PLAN" else "የስብከት አቀራረብ ዕቅድ",
+                        style = MaterialTheme.typography.titleMedium)
+                    OutlinedTextField(value = targetMinutes, onValueChange = { targetMinutes = it.filter(Char::isDigit).take(3) },
+                        modifier = Modifier.fillMaxWidth(), label = { Text(if (english) "Target duration (minutes)" else "የስብከት ጊዜ (ደቂቃ)") }, singleLine = true)
+                    Text(if (english) "Allocate time across introduction, exposition, application and conclusion. The timing remains editable."
+                        else "ጊዜውን በመግቢያ፣ በገላጭ ጥናት፣ በአተገባበርና በመደምደሚያ መካከል ያከፋፍሉ። የጊዜ ዕቅዱ ሊስተካከል ይችላል።",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { saveDraft(showMessage = true) }, enabled = title.isNotBlank()) {
+                    Text(if (english) "Save sermon" else "ስብከቱን አስቀምጥ")
+                }
+                OutlinedButton(onClick = {
+                    draftId = null
+                    title = ""
+                    passage = ""
+                    scriptureText = ""
+                    sectionValues = emptyMap()
+                    sectionOrigins = emptyMap()
+                    status = ""
+                    savedAt = null
+                }) { Text(if (english) "New sermon" else "አዲስ ስብከት") }
+            }
+            if (status.isNotBlank()) Text(status, color = MaterialTheme.colorScheme.secondary, style = MaterialTheme.typography.bodySmall)
+            savedAt?.let {
+                Text(if (english) "Last saved locally" else "በመሣሪያው ላይ የተቀመጠበት ጊዜ",
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            Text(if (english) "SAVED SERMONS" else "የተቀመጡ ስብከቶች",
+                style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.secondary)
+        }
+        items(drafts, key = { "draft-${it.id}" }) { draft ->
+            Card(Modifier.fillMaxWidth().clickable {
+                scope.launch {
+                    draftId = draft.id
+                    title = draft.title
+                    passage = draft.passage
+                    val sections = dao.observeSections(draft.id).first()
+                    sectionValues = sections.filter { it.sectionKey in sermonEditorFields.map(SermonEditorField::key) }
+                        .associate { it.sectionKey to it.content }
+                    sectionOrigins = sections.associate { it.sectionKey to it.origin }
+                    scriptureText = sections.firstOrNull { it.sectionKey == "PASSAGE_TEXT" }?.content.orEmpty()
+                    translationId = sections.firstOrNull { it.sectionKey == "TRANSLATION" }?.content
+                        ?.takeIf { it.isNotBlank() } ?: translationId
+                    selectedTemplate = sections.firstOrNull { it.sectionKey == "TEMPLATE" }?.content ?: "expository"
+                    targetMinutes = sections.firstOrNull { it.sectionKey == "TARGET_MINUTES" }?.content ?: "35"
+                    sections.firstOrNull { it.sectionKey == "LEGACY_OUTLINE" }?.content?.let { legacy ->
+                        sectionValues = sectionValues + ("NOTES" to legacy)
+                    }
+                    status = if (english) "Draft opened. Continue editing." else "ረቂቁ ተከፍቷል። ማስተካከልዎን ይቀጥሉ።"
+                }
+            }, shape = RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(draft.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(draft.passage, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.secondary)
+                    Text(if (english) "Tap to continue" else "ለመቀጠል ይንኩ",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorSectionCard(
+    title: String,
+    subtitle: String,
+    origin: String,
+    icon: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                icon()
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            Text(origin, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.secondary)
+            content()
         }
     }
 }
